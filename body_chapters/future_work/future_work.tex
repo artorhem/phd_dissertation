@@ -134,7 +134,7 @@ Serving GNN workloads from \project{} raises several concrete engineering and re
 \paragraph{Language bridge.}
 \project{} has a C++ API; ML frameworks (PyTorch, JAX) are Python-based.
 Bridging the two requires a Python binding layer.
-The PyTorch Geometric (PyG) framework defines two abstract interfaces, \texttt{FeatureStore} for node properties as tensors and \texttt{GraphStore} for edge indices in COO format, that enable a graph database to serve as a remote backend for GNN training~\cite{chen2023kuzu-pyg-backend}.
+The PyTorch Geometric (PyG) framework defines two abstract interfaces, \texttt{FeatureStore} for node properties as tensors and \texttt{GraphStore} for edge indices in \ac{COO} format, that enable a graph database to serve as a remote backend for GNN training~\cite{chen2023kuzu-pyg-backend}.
 Implementing these interfaces for \project{} would involve a pybind11 layer that exposes \wt{} cursor scans to Python via NumPy buffers: scanning a property column fills a pre-allocated NumPy array in place, and \texttt{torch.from\_numpy()} shares the memory without copying.
 Edge extraction would scan the adjacency column with a \wt{} cursor, batch results into a pre-allocated array, and reshape to the $[2, |E|]$ COO tensor format that PyG expects.
 

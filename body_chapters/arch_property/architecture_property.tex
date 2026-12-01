@@ -16,7 +16,7 @@ Property storage optimizes for attribute access: point lookups on a single verte
 Structure and properties are distinct kinds of data that queries consume independently more often than together: graph analytics such as PageRank and BFS traverse only topology, while point lookups and column scans read only attributes.
 This disjointness justifies storing each in a layout tuned to its access pattern, without splitting the system into separate stores.
 
-Consider the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} Person vertex as a running example.
+Consider the LDBC \ac{SNB}~\cite{erling2015ldbc} Person vertex as a running example.
 A PageRank computation iterates over every vertex's in-neighborhood and accumulates scores; it never reads \texttt{firstName}, \texttt{birthday}, or \texttt{browserUsed}.
 A ``find person by name'' query reads string attributes for a single vertex; it never traverses edges.
 If the database stores properties inline with the structural data, the PageRank scan loads property bytes it will never examine, wasting cache space and I/O bandwidth.

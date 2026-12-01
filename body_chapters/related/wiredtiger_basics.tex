@@ -95,7 +95,7 @@ In addition to application threads, \wt{} manages several internal background th
 \begin{itemize}
   \item An \emph{eviction server} thread that walks B-trees to identify
     candidate pages for eviction, scoring them by recency of access
-    (an approximate LRU policy).
+    (an approximate least-recently-used policy).
   \item One or more \emph{eviction worker} threads that perform the actual
     eviction work.  The number is configurable and can scale dynamically
     between a minimum and maximum bound.
@@ -196,7 +196,7 @@ The cache separately tracks total bytes in memory, bytes of dirty (modified) dat
 
 The back-pressure mechanism (application threads assisting with eviction) is important for performance analysis: under sustained write pressure, application threads may experience latency spikes while they help evict pages to bring the cache back within its target.
 
-\textbf{Eviction} follows an approximate LRU strategy. 
+\textbf{Eviction} follows an approximate \ac{LRU} strategy. 
 The eviction server periodically walks the in-memory B-trees, scoring pages by their \emph{read generation}, which is a counter incremented each time a page is accessed.
 It collects candidates, sorts them by read generation, and selects eviction candidates.
 These candidates are placed into eviction queues and the eviction worker threads dequeue and process pages concurrently.
