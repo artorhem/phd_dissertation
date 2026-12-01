@@ -6,7 +6,7 @@ The introduction identified two silos in graph data management: graph databases 
 \textbf{Graph Analytics on Relational Systems:}
 % As discussed in \autoref{sec:intro}, 
 TAO~\cite{bronson2013tao}, Oracle PGX~\cite{hong2015pgx,OraclePG,WhatIsOracleSpatialGraph:online}, DuckPGQ~\cite{duckpgq:online}, and GART~\cite{shen2023bridging} all route analytics through a separate in-memory engine or transient representation.
-Welc et al.~\cite{welc2013graph,graphProcessingRDBMS} showed that SQL-based shortest paths can be competitive with Neo4j on social graphs but degrade for iterative workloads.
+Welc et al.~\cite{welc2013graph} and Zhao and Yu~\cite{graphProcessingRDBMS} showed that SQL-based shortest paths can be competitive with Neo4j on social graphs but degrade for iterative workloads.
 Hong et al.~\cite{hong2013early} demonstrated that Green-Marl programs can compile to distributed Giraph jobs, but they do not eliminate data movement into an in-memory representation.
 \project{} stores graphs in persistent, analytics-friendly layouts within a transactional key-value store, requiring no data movement or separate engine.
 
