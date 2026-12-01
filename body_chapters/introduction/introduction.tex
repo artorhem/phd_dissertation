@@ -12,7 +12,7 @@ Larger scale data analysis frequently requires full dataset scans and extensive 
 Several relational OLAP databases and data warehousing solutions exist to enable such enterprise-scale workloads~\cite{Redshift2015,boncz2005monetdb,vertica, raasveldt2019duckdb}.
 
 However, in some applications, the relationships captured in the data are themselves a fundamentally important object of study.
-Graphs are a natural way to model such relationships, and are widely used to to model interactions on social networks, hyperlinks on the World Wide Web, recommendation systems, financial transactions for fraud detection, and protein interactions in biological studies~\cite{ubiquityLargeGraphsVLDB2017}.
+Graphs are a natural way to represent such relationships, and are widely used to model interactions on social networks, hyperlinks on the World Wide Web, recommendation systems, financial transactions for fraud detection, and protein interactions in biological studies~\cite{ubiquityLargeGraphsVLDB2017}.
 As the data volumes grow, so do the graphs these relationships form.
 Applications now routinely store and analyze graphs with billions of nodes and trillions of edges~\cite{ching2015oneTrillion,besta2020demystifying, lin2018shentu, gupta2024graphscale, zhou2025redtao}.
 
@@ -54,7 +54,7 @@ These systems work well for OLTP workloads but frequently exhibit suboptimal per
 Neo4j, for instance, stores all graph data on disk as ``linked lists of fixed size records''~\cite{neo4j:data_layout:2024}.
 A linked-list representation is effective for connectivity queries but causes catastrophic random access overhead when running whole-graph analytics.
 
-In contrast, graph processing systems such as Pregel~\cite{malewicz2010pregel}, GraphX~\cite{gonzalez2014graphx}, PowerLyra~\cite{powerlyra2019}, GraphChi ~\cite{kyrola2012graphchi}, and Ligra~\cite{shun2013ligra} deliver outstanding OLAP performance but do not provide OLTP-style query capabilities.
+In contrast, graph processing systems such as Pregel~\cite{malewicz2010pregel}, GraphX~\cite{gonzalez2014graphx}, PowerLyra~\cite{powerlyra2019}, GraphChi~\cite{kyrola2012graphchi}, and Ligra~\cite{shun2013ligra} deliver outstanding OLAP performance but do not provide OLTP-style query capabilities~\cite{besta2020demystifying}.
 Using them requires extracting the structural graph from the database, transforming it for ingestion, and loading it; a costly ETL pipeline.
 
 \textit{This is the central dichotomy of graph data management}: graph databases provide \emph{persistent graph storage} but are outperformed on OLAP by specialized processing systems, which need a costly ingest and preprocessing phase before analytics can begin.
@@ -67,8 +67,10 @@ The dichotomy described above has an equivalent in the relational database world
 The development of \ac{HTAP} databases is a promising solution for relational workloads, and similar solutions must be developed for graph data management.
 
 This motivated the development of Hybrid Graph Transactional and Analytical Processing (\ac{HGTAP}) systems, such as LiveGraph~\cite{zhu2019livegraph} and GART~\cite{shen2023bridging}.
-LiveGraph stores adjacency lists in a large memory-mapped region (considered harmful~\cite{crotty2022you}) and its analytics-friendly layout delivers robust OLAP performance.
+LiveGraph stores adjacency lists in a large memory-mapped region, and its analytics-friendly layout delivers robust OLAP performance.
 However, its transaction manager serializes writers, limiting insertion throughput~\cite{libinzhou2025GTX}.
+Memory mapping also cedes page eviction to the operating system, so LiveGraph cannot guarantee that a log record reaches disk before the data page it describes, as correct crash recovery requires~\cite{crotty2022you}.
+We return to this in \autoref{sec:bg:persistent}.
 GART constructs an in-memory multi-versioned \ac{CSR} bounded by main-memory capacity.
 GART has been designed for latency and freshness-sensitive tasks, such as fraud detection, and not for the downstream batch processing tasks we target.
 A practical graph data management system must support high-throughput ingestion and mutation, whole-graph analytics, and transactional property graph queries, and it must do so whether the graph fits in memory or exceeds it.
@@ -81,7 +83,7 @@ State-of-the-art systems typically assume that graph databases and graph process
 We start with a different assumption: the best distributed system is built from the best single-node system.
 Past research supports this position.
 McSherry et al. introduced the COST metric (Configuration that Outperforms a Single Thread)~\cite{mcsherry2015scalability} and demonstrated that several popular distributed graph processing systems evaluated their scalability by comparing against poor single-threaded baselines rather than against efficient sequential implementations.
-When McSherry compared these systems to an efficient sequential implementation, some could not match ``laptop performance'' regardless of how many machines were used.
+When McSherry et al. compared these systems to an efficient sequential implementation, some could not match ``laptop performance'' regardless of how many machines were used.
 This result led to benchmark standardization efforts~\cite{capotua2015graphalytics,mehrotra2024sok,beamer2015gap,graph500}, each identifying the need for more performant baseline algorithms and more comprehensive performance metrics.
 Distributed graph processing is fundamentally inefficient due to communication costs~\cite{beamer2016understanding}; the main benefit of a cluster is aggregate RAM sufficient to keep the graph in memory.
 The Waterloo survey on the state of graph processing~\cite{ubiquityLargeGraphsVLDB2017} reports that several respondents operate on uncompressed graphs larger than 1\,TB, but as we and others have shown, semi-external processing\footnote{In semi-external systems, vertex and algorithmic state is maintained in RAM and the graph edges are read from the storage device.} on a single node with fast storage can match or exceed distributed performance.
@@ -114,7 +116,7 @@ This dissertation presents the design of \project{}, a flexible and performant \
 \project{} has been designed for a single-node setting and provides a fully transactional \ac{API} for updating and querying a graph.
 Rather than building a custom storage engine, \project{} is built on the \wt{}~\cite{WiredTigerDocumentation} key-value store, inheriting a mature transaction manager, write-ahead log, and buffer pool at no additional engineering cost.
 
-\project{} encodes two analytics-friendly structural layouts (adjacency lists and a CSR approximation) as sorted key ranges in \wt{}, producing sequential scan performance for analytics.
+\project{} encodes two analytics-friendly structural layouts (adjacency lists and a \acf{CSR} approximation) as sorted key ranges in \wt{}, producing sequential scan performance for analytics.
 It extends these layouts with a typed property storage layer supporting both embedded and columnar modes.
 \project{} eliminates the preprocessing step that other systems require before running analytics; its persistent layouts are ready for analysis at all times.
 Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.48\,M edges/sec on the write-optimized layout (\autoref{fig:dynamic-scaling}), while property-mutation latencies are three to four orders of magnitude lower than those of Neo4j~\cite{neo4j} and JanusGraph~\cite{janusgraph}.
@@ -137,13 +139,13 @@ Our contributions are as follows.
   \item A controlled study of the coupling between physical representation and computation model.
   Because \project{} stores both representations behind a single API, we run vertex-centric and edge-centric implementations of the same algorithms over both layouts on one storage engine, isolating representation as the only variable.
   Each representation has a natural partner, and mismatching them costs up to $6.2\times$ more cursor operations (\autoref{sec:eval:ec_vc}).
-  \item An evaluation showing that \project{} matches the analytics performance of in-memory and out-of-core graph processing systems, scales insertion throughput near-linearly, and delivers the transactional performance of in-memory dynamic graph containers.
+  \item An evaluation showing that \project{} matches the analytics performance of in-memory and \ac{OOC} graph processing systems, scales insertion throughput near-linearly, and delivers the transactional performance of in-memory dynamic graph containers.
 \end{itemize}
 
 \begin{figure}[t]
   \centering
   \includegraphics[]{fig/spider_chart_v2.pdf}
-  \caption{\project{} delivers robust performance across the entire spectrum of operating conditions common in graph data management. Each axis represents a workload class; points closer to the boundary indicate better performance relative to the best system in that class.}
+  \caption{\project{} delivers robust performance across the entire spectrum of operating conditions common in graph data management. Each axis represents a workload class; points closer to the boundary indicate better performance relative to the best system in that class.\PM{replace this diagram.}}
   \label{fig:fg-spider}
 \end{figure}
 
