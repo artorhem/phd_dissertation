@@ -318,7 +318,7 @@ However, this packing comes at a cost for mutations.
 Inserting or deleting a single edge requires a read-modify-write of the packed buffer: the system must read the entire neighbor list, modify it, and write it back, which is expensive for high-degree vertices and creates a serialization bottleneck under concurrent mutation.
 \project{}'s adjacency list representation inherits this cost but pays only part of it: \wt{}'s \code{WT\_MODIFY} API (\autoref{sec:wt-modify}) records the appended neighbor ID and the updated degree as a delta rather than rewriting the packed value, which bounds the write amplification but not the contention (\autoref{arch:adjlist}).
 
-Edge-centric systems such as X-Stream and Chaos~\cite{royChaos2015} take the opposite approach: they store edges as individual records that are streamed sequentially.
+Edge-centric systems such as X-Stream and Chaos~\cite{roy2013x,royChaos2015} take the opposite approach: they store edges as individual records that are streamed sequentially.
 Each edge is independently accessible, so edge insertions and deletions are simple appends or point deletes with no contention on shared buffers.
 The trade-off is that reading a vertex's full neighborhood requires scanning through individual edge records rather than reading a single packed value, and algorithms that need per-vertex aggregation must either use atomic operations or buffer partial results.
 
@@ -339,8 +339,8 @@ We describe how \project{} addresses these challenges and evaluate the read-path
 \label{design:relational_analytics}
 Several systems incorporate graph analytics into relational databases rather than building a dedicated graph engine.
 TAO~\cite{bronson2013tao}, Oracle PGX~\cite{hong2015pgx,OraclePG,WhatIsOracleSpatialGraph:online}, DuckPGQ~\cite{duckpgq:online}, and GART~\cite{shen2023bridging} all route analytics through a separate in-memory engine or transient representation.
-Welc et al.~\cite{welc2013graph,graphProcessingRDBMS} showed that SQL-based shortest paths can be competitive with Neo4j on social graphs but degrade for iterative workloads.
-Hong et al.~\cite{hong2013early} demonstrated that Green-Marl programs can compile to distributed Giraph jobs, but this does not eliminate data movement into an in-memory representation.
+Welc et al.~\cite{welc2013graph} and Zhao and Yu~\cite{graphProcessingRDBMS} showed that SQL-based shortest paths can be competitive with Neo4j on social graphs but degrade for iterative workloads.
+Hong et al.~\cite{hong2013early} demonstrated that programs in Green-Marl~\cite{hong2012greenmarl}, a domain-specific language for graph analysis, can compile to distributed Giraph jobs, but this does not eliminate data movement into an in-memory representation.
 \project{} stores graphs in persistent, analytics-friendly layouts within a transactional key-value store, requiring no data movement or separate engine.
 
 \section{Graph Databases}
