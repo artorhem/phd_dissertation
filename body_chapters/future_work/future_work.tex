@@ -152,5 +152,6 @@ The materialized columns would function as graph-aware materialized views: inval
 After training, GNN models produce dense embedding vectors for each node (typically 128--768 dimensions, 512\,B--3\,KB per node).
 Storing embeddings as a \wt{} property column works for point lookups by node ID, which covers the training and inference access pattern.
 However, similarity queries (``find the $K$ nodes most similar to this one'') require approximate nearest neighbor (ANN) search, which cannot be expressed as a B-tree range scan.
-An in-process side-car HNSW index~\cite{malkov2020hnsw}, rebuilt from a \wt{} snapshot and atomically swapped into service, would provide sub-millisecond ANN queries with snapshot-consistent semantics.
-No other graph database currently supports this.
+\project{} does not implement this today.
+We propose an in-process side-car HNSW index~\cite{malkov2020hnsw}, rebuilt from a \wt{} snapshot and atomically swapped into service, which would provide sub-millisecond ANN queries with snapshot-consistent semantics.
+Several graph databases, notably Neo4j and TigerGraph, now offer HNSW-based vector indexes~\cite{neo4j-vector-index, tigervector}; adding similar support to \project{} would let users keep embeddings and graph data in a single embedded process without requiring an external vector store.
