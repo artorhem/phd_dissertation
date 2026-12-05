@@ -9,8 +9,10 @@ We discuss representative systems in each category, highlighting what each provi
 
 \section{Property Graphs vs. Structural Graphs}
 \label{design:property_vs_structural}
-Two features define our overarching characterization of the design space: whether the system manages property graphs or structural graphs and whether the graphs under management are static or dynamic.
+Two key features define our overarching characterization of the design space: whether the system manages property graphs or structural graphs and whether the graphs under management are static or dynamic.
+A third feature, transactional guarantees, applies only to systems that permit mutation, so we use it to further categorize the space of dynamic systems.
 Recall that a structural graph results from selections and projections on the labels and properties of an underlying property graph~\cite{RodriguezNeubauer2010}.
+
 One might select edges of a certain type to form a structural graph, for instance, a structural graph of follower relationships in a social network.
 The structural graph so constructed ``is homogeneous, composed simply of vertices, edges and, possibly, a weight attached to their elements''~\cite[Section 1]{teseo2021deLeo}.
 The structural graph is a useful abstraction for many graph algorithms and queries. It provides a simple graph model that can be used to reason about the graph's structure.
@@ -23,7 +25,7 @@ We describe these \emph{static structural graphs} in more detail in~\autoref{des
 
 In contrast, the property graph changes over time.
 Since the property graph is the ground truth, the structural graph must stay up-to-date with it.
-Two strategies exist: periodic recomputing or incrementally updating as the property graph changes.
+Two strategies exist: recomputing the structural graph periodically, or updating it incrementally as the property graph changes.
 The latter produces \emph{dynamic structural graphs}.
 We describe dynamic structural graphs in more detail in~\autoref{design:dynamic_structural}.
 
@@ -35,15 +37,14 @@ Switching between property queries and structural analytics therefore requires n
 \begin{figure}[h]
     \centering
     \includegraphics[width=\textwidth]{fig/background/final_taxonomy_struc_new.pdf}
-    \caption{Design Space of Graph Data Management Systems handling structural graphs. We compare \project{} to systems marked with {\color[RGB]{219,16,72}\raisebox{-0.1ex}{\scalebox{1.3}{$\star$}}}}
+    \caption{Design space of graph data management systems handling structural graphs. We compare \project{} to systems marked with {\color[RGB]{219,16,72}\raisebox{-0.1ex}{\scalebox{1.3}{$\star$}}}.}
     \label{fig:design_space}
 \end{figure}
 
 \section{Static Graph Processing Systems}
-\newflag[rewritten; new comparison table]
 \label{design:static_structural}
 
-Static structural graphs have been the main focus of graph processing systems research for over a decade \cite{malewicz2010pregel,gonzalez2014graphx, zhu2016gemini, xing2015petuum, low2012distributed,gonzalez2012powergraph, powerlyra2019,shun2013ligra, nguyen2013lightweight, zhu2016gemini, graphmat, lakhotia2020gpop, beamer2015gap, kim2022blaze, ai2018clip,zheng2015flashgraph}.
+Static structural graphs have been the main focus of graph processing systems research for over a decade~\cite{malewicz2010pregel,gonzalez2014graphx, zhu2016gemini, xing2015petuum, low2012distributed,gonzalez2012powergraph, powerlyra2019,shun2013ligra, nguyen2013lightweight, graphmat, lakhotia2020gpop, beamer2015gap, kim2022blaze, ai2018clip,zheng2015flashgraph}.
 These graphs are primarily used for analytics and graph mining tasks focusing on uncovering statistical properties and discovering patterns.
 Because these graphs are static, the systems that process them impose no consistency requirement between snapshots.
 Each snapshot is produced through a batch \ac{ETL} process and is (often) processed independently of other snapshots.
@@ -55,7 +56,7 @@ This requires a pass over the graph and can take significantly longer to finish 
 
 If the graph data structures obtained after the preprocessing are small enough, they can be stored and processed in memory.
 Graph processing systems designed for shared-memory, multi-core machines are usually optimized for in-memory processing.
-Several systems have been optimized for this design point: Gemini~\cite{zhu2016gemini}, GraphMat~\cite{graphmat}, Ligra~\cite{shun2013ligra}, Galois~\cite{pingali2011tao}, GPOP~\cite{lakhotia2020gpop}, and GraphLab~\cite{low2012distributed}.
+Several systems have been optimized for this design point: Gemini~\cite{zhu2016gemini}, GraphMat~\cite{graphmat}, Ligra~\cite{shun2013ligra}, Galois~\cite{nguyen2013lightweight}, and GPOP~\cite{lakhotia2020gpop}.
 The GAP Benchmark Suite (GAPBS)~\cite{beamer2015gap} provides optimized reference implementations of common analytics kernels on a CSR representation; \project{} adapts these kernels to use its API for a fair comparison.
 Ligra~\cite{shun2013ligra} introduces direction-optimizing traversal that switches between sparse and dense modes based on frontier size.
 Galois~\cite{nguyen2013lightweight} generalizes graph computation with priority-driven scheduling for irregular parallelism.
@@ -76,7 +77,9 @@ Out-of-core systems differ primarily in how they partition edges on disk~\cite{x
 X-Stream~\cite{roy2013x} streams an unordered edge list in a scatter-gather model, avoiding any sorted preprocessing altogether.
 Blaze~\cite{kim2022blaze} targets NVMe SSDs with partition-centric processing and a lock-free online-binning scheme that saturates device bandwidth.
 FlashGraph~\cite{zheng2015flashgraph} takes a semi-external-memory approach, keeping vertex state in RAM and issuing fine-grained asynchronous I/O for edge lists on SSDs.
-ChunkGraph~\cite{wang2024chunkgraph} takes a different approach: rather than designing a new computation model, it replaces the OS page cache with a chunk-based graph representation that organizes vertex adjacency lists into degree-classified, variable-size chunks, solving the problem of vertex data spanning page boundaries and improving I/O utilization for power-law graphs.
+ChunkGraph~\cite{wang2024chunkgraph} replaces the OS page cache with a chunk-based graph representation.
+It organizes vertex adjacency lists into degree-classified, variable-size chunks.
+Vertex data therefore no longer spans page boundaries, and I/O utilization improves for power-law graphs.
 ChunkGraph works transparently with existing in-memory vertex-centric systems such as Ligra without requiring changes to their computation model.
 Other out-of-core systems include CLIP~\cite{ai2018clip}, V-part~\cite{elyasi2019large}, Wonderland~\cite{zhang2018wonderland}, and Mosaic~\cite{maass2017mosaic}; we discuss CLIP's programming model in~\autoref{design:subgraph_centric}.
 
@@ -107,14 +110,14 @@ Other out-of-core systems include CLIP~\cite{ai2018clip}, V-part~\cite{elyasi201
   \multirow{7}{=}{\textbf{Out-of-core}\newline\footnotesize\emph{Streamed from disk; preprocessing builds a sequential-I/O layout}}
       & GraphChi\evalstar{}& Destination-based shards; Parallel Sliding Windows \\
       & TurboGraph         & Source-based layout; SSD parallelism \\
-      & GridGraph          & 2-D grid partitioning; LLC-sized cells \\
+      & GridGraph          & 2-D grid partitioning; last level cache sized cells \\
       & X-Stream\evalstar{}& Unordered edge streaming; no sorted preprocessing \\
       & Blaze\evalstar{}   & NVMe-optimized partition-centric processing \\
       & FlashGraph         & Semi-external memory; async I/O for edge lists \\
       & ChunkGraph         & Degree-classified chunks; transparent with Ligra \\
   \bottomrule
   \end{tabular}
-  \caption{Static graph processing systems. Rows within a class differ in how the layout is packed and traversed; every row shares two limitations: an offline preprocessing step and no mutation during processing. \evalstar{} marks the systems we evaluate \project{} against in~\autoref{sec:eval:static}. BSP = Bulk Synchronous Parallel.}
+  \caption{Static graph processing systems. Rows within a class differ in how the layout is packed and traversed; every row shares two limitations: an offline preprocessing step and a graph frozen during processing, with the partial exceptions discussed in the text. \evalstar{} marks the systems we evaluate \project{} against in~\autoref{sec:eval:static}. BSP = Bulk Synchronous Parallel; GAS = Gather-Apply-Scatter.}
   \label{tab:static_systems}
   \end{table}
 
@@ -122,7 +125,7 @@ Other out-of-core systems include CLIP~\cite{ai2018clip}, V-part~\cite{elyasi201
 First, \textbf{every static system pays a preprocessing tax}.
 Each must convert an edge list into its own single-purpose layout before it computes, and that conversion often costs more than the analytics it enables.
 \project{} is the only system here that skips it, so we report preprocessing time as a hatched portion of every bar in~\autoref{sec:eval:static} rather than excluding it as one-time setup.
-Second, \textbf{every one of them freezes the graph while it computes}.
+Second, \textbf{they freeze the graph while they compute}, with partial exceptions we discuss below.
 The layouts in the third column are read-optimized because they assume a frozen graph.
 That assumption disqualifies every system in this table from the workloads of~\autoref{sec:eval:dynamic:chapter}, where we compare against a disjoint set of baselines.
 Third, \textbf{classes differ in where the graph resides; systems within a class differ primarily in how they manage state to maximize sequential access and minimize random access}.
@@ -135,15 +138,13 @@ Shard splits halve computation throughput, and flushes that increasingly compete
 X-Stream's unordered edge list allows it to absorb batches of new edges that are partitioned and appended to its on-disk stream files via a shared-memory interface, after which algorithms must be recomputed from scratch on the accumulated graph~\cite{roy2013x}.
 Blaze offers no dynamic mode.
 None of these mechanisms support arbitrary mutations or transactional semantics.
-\project{} operates directly on its persistent representation, eliminating the preprocessing step entirely; we include preprocessing time in all comparisons to illustrate this advantage.
 \project{} relies on \wt{}'s buffer pool to spill to secondary storage, achieving competitive out-of-core performance without a dedicated I/O framework.
-These two classes of graph processing systems constitute a sub-classification of the design space of structural graph data management systems, both static and dynamic (~\autoref{fig:design_space}).
+These two classes of graph processing systems constitute a sub-classification of the design space of structural graph data management systems, both static and dynamic (\autoref{fig:design_space}).
 
 \section{Dynamic Graph Processing Systems}
 \label{design:dynamic_structural}
-Structural graphs are derived from property graphs, and since the property graph is dynamic, the structural graph must be updated as the property graph changes; this leads to the concept of dynamic structural graphs.
-The dynamic nature of these graphs requires some form of consistency.
-The system must update the structural graph consistently with the property graph while isolating concurrent queries from in-flight mutations.
+Keeping a structural graph current with its property graph requires consistency control.
+The system must apply updates consistently while isolating concurrent queries from in-flight mutations.
 
 The simplest approach is \emph{uncoordinated}: a system applies updates directly to the live graph data structure without creating versions or synchronizing with ongoing queries.
 Any concurrent reader may observe a partially applied mutation, which can lead to inconsistent results, query failures, or delayed convergence of iterative algorithms.
@@ -170,18 +171,18 @@ We compare to these systems using the GFE driver~\cite{teseo2021deLeo} for fair,
 
 The consistency model used by these systems falls along a spectrum (the left-right axis in the right branch of~\autoref{fig:design_space} points in the direction of diminishing consistency guarantees).
 At the strong end, \emph{transactional} systems (LiveGraph, Teseo, Sortledton, GTX) provide per-operation ACID isolation with write-conflict detection.
-\emph{Snapshot-based} systems (GraphOne, LLAMA, ASPEN) provide consistent point-in-time reads via versioning but lack per-operation write-conflict detection in the database sense---no transaction aborts on a write-write conflict.
+\emph{Snapshot-based} systems (GraphOne, LLAMA, ASPEN) provide consistent point-in-time reads via versioning but lack per-operation write-conflict detection in the database sense: no transaction aborts on a write-write conflict.
 Their write-coordination mechanisms vary: LLAMA serializes writes through batch layer creation, ASPEN uses optimistic CAS-based path-copying, and GraphOne uses blind appends.
 \emph{Batch-consistent} systems (GraphBolt, Kickstarter, RisGraph) weaken read guarantees further: consistency holds only at batch boundaries, with no per-read snapshot between batches.
 \emph{Uncoordinated} systems (STINGER) provide no isolation at all.
-Each step in this spectrum strictly relaxes one guarantee---write-conflict detection, then read-consistency granularity, then read consistency altogether.
+Each step in this spectrum strictly relaxes one guarantee: write-conflict detection, then read-consistency granularity, then read consistency altogether.
 
 \project{} addresses the consistency spectrum differently from all four categories.
 It provides full ACID transactions via \wt{}'s MVCC for point queries and mutations, while analytics run against a named checkpoint, i.e. a reconciled, consistent snapshot of the B-tree.
 Running analytics at a checkpoint rather than on the live table avoids the cost of reading through un-reconciled writes in the cache under write-heavy workloads.
 This design gives \project{} transactional isolation without the blind-write semantics of GraphOne, the batch-only granularity of GraphBolt, or the lack of consistency guarantees of STINGER, while avoiding the performance penalty of snapshot-based reads on a heavily mutated live table.
 
-The dynamic systems discussed so far are all in-memory.
+The dynamic systems discussed so far are, with one exception, in-memory.
 A smaller body of work targets disk- or SSD-resident dynamic graphs.
 LSMGraph~\cite{yu2024lsmgraph}, LSM-Community~\cite{wang2025lsmcommunity}, and BACH~\cite{huang2026bach} adapt LSM-tree compaction to graph storage, merging in-memory edge buffers into multi-level CSR representations on disk; all three provide snapshot-based isolation through multi-version support but lack a transactional interface.
 GraphSSD~\cite{matam2019graphssd} and MBFGraph~\cite{liu2023mbfgraph} target SSDs but offer no concurrency control, placing them in the uncoordinated category alongside STINGER.
@@ -207,21 +208,22 @@ A \textbf{Computation Model} defines these phases and the sequence in which they
 The user typically writes the algorithm in terms of these phases, and the system executes the algorithm by running these phases in sequence.
 The computation model is independent of the system's scheduling model, which determines which vertices are selected for computation (i.e., remain active) in each phase.
 
-The most well-known computation model is the \textbf{Bulk Synchronous Parallel (BSP)} model~\cite{valiant1990bridging}.
+The most well-known computation model is the \textbf{\ac{BSP}} model~\cite{valiant1990bridging}.
 BSP divides execution into a sequence of \emph{supersteps}, each consisting of a local computation phase followed by a communication phase.
 During the computation phase a user-defined function executes on each active vertex; during the communication phase vertices exchange messages with their neighbors.
-A global barrier separates consecutive supersteps: updates produced in superstep~$k$ are buffered and only become visible at the start of superstep~$k{+}1$.
-This barrier-based isolation simplifies reasoning about correctness---every vertex sees a consistent snapshot of its neighborhood---but introduces synchronization overhead that can be significant when the workload is skewed.
+A global barrier separates consecutive supersteps: updates produced in superstep~$k$ are buffered and become visible only at the start of superstep~$k{+}1$.
+This barrier-based isolation simplifies reasoning about correctness (every vertex sees a consistent snapshot of its neighborhood) but introduces synchronization overhead that can be significant when the workload is skewed.
 Examples of BSP systems include Pregel~\cite{malewicz2010pregel} and Giraph~\cite{giraph}.
 
 The \textbf{Asynchronous} model removes the global barrier: a vertex's updates become visible to its neighbors immediately, without waiting for all other vertices to finish the current iteration.
 Because vertices can read the most recent values written by any neighbor, asynchronous execution often converges more quickly than does BSP for algorithms whose correctness does not depend on seeing a globally consistent snapshot (e.g., PageRank, label propagation).
-The trade-off is non-determinism---different execution orders can produce different intermediate states---so asynchronous systems require a consistency model that specifies which concurrent updates are visible to a given vertex.
+The trade-off is non-determinism: different execution orders can produce different intermediate states.
+Asynchronous systems therefore require a consistency model that specifies which concurrent updates are visible to a given vertex.
 Examples of asynchronous systems include GRACE~\cite{wang2013asynchronous}, ASPIRE~\cite{vora2014aspire}, Giraph Unchained~\cite{han2015giraph}, CoRAL~\cite{vora2017coral}, and GraphChi~\cite{kyrola2012graphchi}.
 
-\textbf{Gather-Apply-Scatter (GAS)} is a programming decomposition that splits a vertex's computation into three explicit phases: \emph{gather} (pull and reduce values from neighbors), \emph{apply} (compute a new vertex value from the reduced result), and \emph{scatter} (push updated values along outgoing edges).
+\textbf{\ac{GAS}} is a programming decomposition that splits a vertex's computation into three explicit phases: \emph{gather} (pull and reduce values from neighbors), \emph{apply} (compute a new vertex value from the reduced result), and \emph{scatter} (push updated values along outgoing edges).
 GAS was introduced by PowerGraph~\cite{gonzalez2012powergraph} to parallelize computation on high-degree vertices: because the gather phase is associative and commutative, it can be partitioned across machines that each hold a subset of the vertex's edges, and the partial results are combined before the apply phase.
-Importantly, GAS is orthogonal to the synchronization model---PowerGraph supports both synchronous (BSP) and asynchronous execution of GAS programs.
+GAS is orthogonal to the synchronization model: PowerGraph supports both synchronous (BSP) and asynchronous execution of GAS programs.
 GraphX~\cite{gonzalez2014graphx} also adopts the GAS decomposition.
 
 A related two-phase variant is \textbf{Scatter-Gather}, in which computation alternates between a \emph{scatter} phase that propagates updates along edges and a \emph{gather} phase that aggregates incoming updates at each vertex, with no explicit apply phase (the aggregation result is written directly).
@@ -232,20 +234,19 @@ GraphLab~\cite{low2014graphlab} and Hsync~\cite{Xie2015Hsync} support both synch
 GRACE~\cite{wang2013asynchronous} similarly supports both modes but is primarily known for demonstrating that customized asynchronous scheduling can significantly accelerate iterative graph algorithms.
 
 \subsection{Programming Models}
-\newflag[new: edge- vs vertex-centric table]
 \label{design:prog_models}
 
 The \textbf{Programming Model} that we use to express algorithms is orthogonal to the computation model that executes those algorithms.
-The programming model defines the interface provided to the user, and therefore, defines the unit of computation in a system.
+The programming model defines the interface provided to the user, and therefore defines the unit of computation in a system.
 
 The most common programming model is the \textbf{Vertex-Centric} model, where the user writes a function that operates on each vertex of the graph.
 Each vertex program can read the state of the vertex and its neighbors and update the state of the vertex.
-The user provides a \texttt{compute()} function, a \texttt{get\_value()} function to read the neighbors' state, and a \texttt{update\_state()} function to update the state of the vertex.
+The user provides a \texttt{compute()} function, a \texttt{get\_value()} function to read the neighbors' state, and an \texttt{update\_state()} function to update the state of the vertex.
 
 The \textbf{Edge-Centric} model is the other major programming model, in which the user writes a function that operates on each edge of the graph.
-Edge-centric processing was introduced by X-Stream~\cite{roy2013x}, which observed that organizing computation per-edge converts random access to graph structure into sequential streaming---an access pattern that is efficient across all levels of the storage hierarchy.
+Edge-centric processing was introduced by X-Stream~\cite{roy2013x}, which observed that organizing computation per-edge converts random access to graph structure into sequential streaming, an access pattern that is efficient across all levels of the storage hierarchy.
 Edge-centric models propagate changes by updating the state of the edge and the state of the vertices connected by the edge.
-The user provides an \texttt{edge\_scatter(e)} function that sends an update over the edge $e$, an \texttt{edge\_gather(e)} function that reads the update from the edge $e$, and an \texttt{apply(e)} function that applies the update to the edge's destination vertex $e.dest$.
+The user provides an \texttt{edge\_scatter(e)} function that sends an update over the edge $e$, an \texttt{edge\_gather(e)} function that reads the update from the edge $e$, and an \texttt{apply(e)} function that applies the update to the edge's destination vertex \texttt{e.dest}.
 
 The programming and computation models are orthogonal, and a system can use any combination.
 The design space of static graph processing systems can be split based on these two axes, as shown in~\autoref{tab:static_ec_vc}.
@@ -260,18 +261,18 @@ The design space of static graph processing systems can be split based on these 
 As \autoref{tab:static_ec_vc} shows, vertex-centric systems dominate: most graph processing frameworks adopt this model, because it maps naturally to the adjacency-list and CSR representations that are standard in practice.
 Edge-centric and subgraph-centric models occupy smaller but distinct regions of the space, each motivated by a specific access-pattern optimization (sequential edge streaming and intra-partition locality, respectively).
 Some cells in the grid remain empty, reflecting combinations of programming and computation models that no existing system has explored.
-The dominance of vertex-centric systems is not accidental---it reflects a deep coupling between physical representation and programming model that we explore next.
+The dominance of vertex-centric systems is not accidental; it reflects a deep coupling between physical representation and programming model that we explore next.
 
 \subsubsection{Subgraph-Centric Models}
 \label{design:subgraph_centric}
 
 Both vertex-centric and edge-centric models define the unit of computation as an individual vertex or edge, respectively.
-A third family of programming models raises the unit of computation to an entire \emph{subgraph}---a set of vertices and edges that are processed together by a single user-defined function.
+A third family of programming models raises the unit of computation to an entire \emph{subgraph}, a set of vertices and edges that are processed together by a single user-defined function.
 Tian et al.\ introduced this idea in Giraph++~\cite{tian2013giraphpp} under the slogan ``think like a graph'': by internalizing computation within a subgraph and only communicating across subgraph boundaries, systems can eliminate many redundant messages and exploit intra-subgraph locality.
 Several concrete instantiations of this idea differ in how they define the subgraph unit and what optimization they target.
 
 \paragraph{Block-Centric.}
-Blogel~\cite{yan2014blogel} partitions the graph into \emph{blocks}---connected subgraphs computed via graph voronoi partitioning.
+Blogel~\cite{yan2014blogel} partitions the graph into \emph{blocks}, connected subgraphs computed via graph Voronoi partitioning.
 The user writes a \texttt{compute()} function that operates on an entire block; only boundary vertices exchange inter-block messages.
 By internalizing edges within a block, Blogel reduces the message volume of algorithms such as connected components and shortest paths by orders of magnitude compared to vertex-centric Pregel, and avoids the overhead of serializing and deserializing individual vertex messages.
 In the out-of-core setting, block-centric ideas manifest as reentry-based execution models~\cite[Section~4.2.2]{xu2026oocsurvey}.
@@ -283,7 +284,7 @@ Vertices within each partition are laid out in DFS order so that a scatter or ga
 PathGraph uses a path-centric scatter-gather computation model in which updates propagate along tree paths, achieving high throughput on secondary storage by maximizing sequential read bandwidth.
 
 \paragraph{Partition-Centric.}
-The Partition-Centric Processing Model (PCPM)~\cite{lakhotia2018accelerating} and its generalization GPOP~\cite{lakhotia2020gpop}, define the unit of computation as a disjoint partition of contiguously labeled vertices, sized to fit in the last-level cache.
+The Partition-Centric Processing Model~\cite{lakhotia2018accelerating} and its generalization GPOP~\cite{lakhotia2020gpop} define the unit of computation as a disjoint partition of contiguously labeled vertices, sized to fit in the last-level cache.
 Scatter and gather operations are organized per \emph{partition pair}: all edges from a source partition to a destination partition are processed together, which converts random DRAM accesses into sequential streaming and enables lock-free updates to vertex state within a partition.
 This approach is designed for shared-memory systems and targets cache efficiency rather than the communication reduction that motivates block-centric models in the distributed setting.
 
@@ -315,7 +316,8 @@ Vertex-centric systems such as Ligra, Galois, and GAPBS store the graph in packe
 In these layouts, a single read retrieves all neighbors of a vertex, so the cost of a full graph scan is proportional to the number of vertices, not edges.
 This is highly efficient for read-heavy analytics: algorithms such as PageRank iterate over each vertex, read its neighbor list in one operation, and compute a local update.
 However, this packing comes at a cost for mutations.
-Inserting or deleting a single edge requires a read-modify-write of the packed buffer: the system must read the entire neighbor list, modify it, and write it back, which is expensive for high-degree vertices and creates a serialization bottleneck under concurrent mutation.
+Inserting or deleting a single edge requires a read-modify-write of the packed buffer: the system must read the entire neighbor list, modify it, and write it back.
+Writing back more bytes than the mutation itself changed is \emph{write amplification}, and it is expensive for high-degree vertices and creates a serialization bottleneck under concurrent mutation.
 \project{}'s adjacency list representation inherits this cost but pays only part of it: \wt{}'s \code{WT\_MODIFY} API (\autoref{sec:wt-modify}) records the appended neighbor ID and the updated degree as a delta rather than rewriting the packed value, which bounds the write amplification but not the contention (\autoref{arch:adjlist}).
 
 Edge-centric systems such as X-Stream and Chaos~\cite{roy2013x,royChaos2015} take the opposite approach: they store edges as individual records that are streamed sequentially.
@@ -328,11 +330,14 @@ The EdgeKey representation stores each edge as an independent B-tree entry, mirr
 The representation choice is driven by the mutation characteristics of the workload: adjacency list for read-heavy analytics where mutation is infrequent, and EdgeKey for workloads that require concurrent edge insertion and deletion.
 
 Once the representation is chosen, the efficient computation model follows.
-Vertex-centric processing is the natural fit for the adjacency list representation, because it consumes the packed neighbor blob directly as one cursor call per vertex retrieves the entire neighborhood.
-Edge-centric processing is the natural fit for the EdgeKey representation, because it streams edges directly from the B-tree cursor without the overhead of reconstructing adjacency lists that vertex-centric processing on EdgeKey would require.
+Vertex-centric processing is the natural fit for the adjacency list representation, because one cursor call per vertex retrieves the entire packed neighborhood.
+Edge-centric processing is the natural fit for the EdgeKey representation, because it streams edges straight from the B-tree cursor; vertex-centric processing on EdgeKey would first have to reconstruct the adjacency lists.
 
 This pairing has practical consequences.
-On directed graphs, edge-centric processing introduces challenges that do not arise in vertex-centric processing: atomic contention on high-degree destination vertices when multiple threads write to the same hub, redundant computation in frontier-based algorithms such as BFS, where previously discovered vertices continue to generate (failing) update attempts, and poor destination write locality, since edges sorted by source scatter writes across the destination array.
+On directed graphs, edge-centric processing introduces three challenges that do not arise in vertex-centric processing.
+First, high-degree destination vertices draw atomic contention when multiple threads write to the same hub.
+Second, frontier-based algorithms such as \ac{BFS} do redundant work, because previously discovered vertices keep generating update attempts that fail.
+Third, destination write locality is poor, since edges sorted by source scatter writes across the destination array.
 We describe how \project{} addresses these challenges and evaluate the read-path cost of the mutation-friendly EdgeKey representation in~\autoref{sec:eval:ec_vc}.
 
 \section{Graph Analytics on Relational Systems}
@@ -350,7 +355,10 @@ Neo4j~\cite{neo4j} uses native graph storage with index-free adjacency, where ea
 ArangoDB~\cite{arangodb} is a multi-model document store that represents graphs as collections of JSON documents.
 JanusGraph~\cite{janusgraph} is a distributed graph database with pluggable storage backends (Cassandra, HBase, BerkeleyDB).
 These systems excel at transactional, point-query workloads but perform poorly on whole-graph analytics, as discussed in~\autoref{sec:intro}.
-\project{} occupies the same cell in the taxonomy but adds analytics-friendly persistent layouts that allow it to serve both OLTP and OLAP workloads from a single representation.
+KùzuDB~\cite{feng2023kuzu} is the exception: an embedded, disk-based graph database built specifically for fast analytics, pairing vectorized execution with a compressed per-column layout (bitpacking and dictionary encoding) that keeps scan working sets small.
+It is the system closest to \project{} in storage design, though it serializes writers; \autoref{arch:prop-columnar} compares the two in detail.
+\project{} occupies the same cell and, like KùzuDB, serves analytics directly from the persistent representation rather than from an extracted copy.
+What distinguishes it is that it does so under full MVCC: multiple writers and readers proceed concurrently, including during checkpoints, so one representation serves both OLTP and OLAP workloads without ETL.
 
 \section{Distillation of the Design Space}
 \label{design:distillation}
@@ -366,11 +374,16 @@ Not all cells are meaningful: static systems have no mutations and therefore no 
 
 \begin{figure*}
     \centering
-    \includegraphics[scale=0.45]{fig/background/design_grid.pdf}
-  \caption{Distillation of the design space of graph data management systems. Please refer to~\autoref{design:dynamic_structural} for an explanation of how the systems listed in the dynamic but not transactional category differ from one another.}
+    \input{fig/background/design_grid_tikz.tex}
+  \caption{Distillation of the design space of graph data management systems.
+    The structural-graph row is shown in full, and subdivided by consistency
+    class, in~\autoref{fig:design_space}; the systems named here are
+    representative. ``?'' marks a combination that is architecturally possible
+    but that we are aware of no system occupying.}
     \label{fig:distilled_design_space}
 \end{figure*}
-The main takeaway from this grid is that graph databases are the most general class of graph data management systems: they manage property graphs (of which structural graphs are a subset), support dynamic mutations, and provide transactional guarantees.
+
+The main takeaway from this grid is that graph databases are the most general class, since property graphs are a strict superset of structural graphs.
 All the other categories are specialized to handle a subset of these features.
 Each of those systems works well for the use cases for which it was designed, but none is as general as a graph database.
 \project{} is designed to be a general-purpose graph data management system that can flexibly support all the specialized use cases depicted in this grid \emph{without moving data or sacrificing performance}.

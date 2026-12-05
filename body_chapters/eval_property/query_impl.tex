@@ -7,7 +7,7 @@ Neo4j, ArangoDB, and NeuG accept LDBC SNB queries written in Cypher or AQL; thei
 Evaluating \project{} against these systems requires hand-written C++ implementations of each benchmark query: imperative code that performs the same traversals, filters, and aggregations that a query engine would derive from the declarative specification.
 
 We used Claude (Anthropic) Opus 4.6 \cite{anthropic2026claudecodedocs} to generate these implementations in a three-stage pipeline: schema interface generation, query logic synthesis, and cross-system verification.
-We provided the \ac{LLM} with the LDBC SNB Interactive v1 query specifications and the \project{} source code (header files defining the \code{GraphBase} API, cursor classes, and property schema namespaces) as context.
+Before the first stage we provided the \ac{LLM} with the LDBC SNB Interactive v1 query specifications and the \project{} source code (header files defining the \code{GraphBase} API, cursor classes, and property schema namespaces) as context, so every stage below had the full query workload available.
 \PM{search and put context in appendix.}
 
 \paragraph{Schema interface generation.}
@@ -21,6 +21,7 @@ In the LDBC SNB schema, \textsc{studyAt} targets only University and \textsc{wor
 
 For each vertex type, the LLM generated a property schema namespace, a C++ struct defining the binary layout of the property blob with fixed byte offsets and typed accessor functions (e.g., \code{SNBPersonSchema}: 153~bytes covering \code{creationDate}, \code{birthday}, \code{gender}, \code{firstName}, \code{lastName}, \code{browserUsed}, \code{locationIP}, \code{country\_id}, and \code{city\_id}).
 It also designed the \wt{} column-group assignments for columnar mode: each vertex type's properties are partitioned into column groups that separate fixed-size, scan-friendly columns from variable-length ones.
+The column-group assignments are therefore workload-informed: the groups reflect which properties the benchmark queries read together, as a physical design chosen by a database administrator would be.
 For example, Person properties split into four groups: \emph{temporal} (\code{creationDate}, \code{birthday}; 16~bytes per row), \emph{name} (\code{firstName}, \code{lastName}, \code{gender}), \emph{contact} (\code{browserUsed}, \code{locationIP}), and \emph{location} (\code{country\_id}, \code{city\_id}).
 Post and Comment properties split into \emph{temporal} (\code{creationDate}, \code{length}; 12~bytes) and \emph{content} (\code{tag}, \code{content}; variable-length).
 Multi-valued attributes (Person email addresses and spoken languages) are stored in secondary \wt{} tables with composite keys \code{(person\_id, index)}.

@@ -60,6 +60,7 @@ On DBLP, EdgeKey inserts an edge in 7.01\,$\mu$s, faster than Neo4j (16.55\,$\mu
 On the denser WikiTalk graph, Neo4j (20.35\,$\mu$s) outperforms both \project{} layouts (Adjacency~List: 49.42\,$\mu$s, EdgeKey: 78.23\,$\mu$s).
 Under Adjacency~List, each edge insert appends to the source vertex's packed neighbor list, a read-modify-write on the B-tree row whose cost grows with vertex degree.
 EdgeKey stores each edge as an independent row, avoiding this cost, but \wt{}'s per-transaction overhead (begin, cursor insert, commit) is the bottleneck at this granularity.
+Neo4j pays neither cost: an edge insert writes one fixed-size relationship record and updates a pointer at each endpoint, so the work is the same at any degree and no existing neighbor data moves.
 Edge deletion follows a similar pattern: EdgeKey is fastest on DBLP (6.66\,$\mu$s vs.\ Neo4j's 22.09\,$\mu$s), while on WikiTalk, Neo4j again outperforms both layouts (24.34\,$\mu$s vs.\ Adjacency~List's 24.86\,$\mu$s and EdgeKey's 44.46\,$\mu$s).
 The degree-dependent cost of Adjacency~List mutations and the per-transaction overhead of EdgeKey both grow relative to Neo4j's pointer-based store as graphs become denser.
 
@@ -96,7 +97,6 @@ AsterDB's figures therefore isolate the TinkerPop provider path in a warm JVM wi
 Among the baseline systems, OrientDB is consistently fastest on mutations (8--18\,ms), suggesting a lightweight provider implementation.
 JanusGraph is slowest (21--207\,ms): it carries request serialization to its Gremlin Server process on top of a layered architecture (TinkerPop provider, JanusGraph core, pluggable storage backend) that compounds on fine-grained mutations.
 
-\newflag[new: CRUD overhead decomposition]
 \textbf{Overhead decomposition.}
 We measure the same six CRUD operations on Neo4j and ArangoDB through their native query languages (Cypher and AQL, respectively), bypassing the TinkerPop layer entirely.
 Both systems run as warm servers with many operations per session, so this measurement also removes the cold-start costs described above.

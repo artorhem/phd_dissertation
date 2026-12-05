@@ -82,6 +82,10 @@ For the static and dynamic experiments on Machine~A, we restrict each container 
 \paragraph{Structural graphs.}
 \autoref{tab:datasets} lists the structural graphs used in the static and dynamic evaluations.
 They span three orders of magnitude in edge count (51\,M to 17\,B) and in on-disk size (0.8\,GB to 339\,GB).
+The set varies the graph properties that determine storage and traversal cost, rather than maximizing the number of datasets.
+Degree distribution is varied with size held constant: each \texttt{graph500-}$n$ graph is paired with a \texttt{uniform-}$n$ graph of identical vertex and edge count, so the power-law skew of the former is isolated from the uniform degree of the latter.
+Density is varied independently of scale: Dota-league is the smallest graph in the set but the densest, with an average degree more than twenty times that of any other.
+Provenance is varied as well: alongside the two synthetic families, Twitter~MPI and com-friendster are real social graphs and uk-2007 is a web crawl, which differ from the generated graphs in clustering and locality.
 We generate the Graph500 and uniform random graphs with the Teseo graph generator~\cite{teseo2021deLeo}; Dota~League, Twitter~MPI, and com-friendster come from the LDBC Graphalytics benchmark suite~\cite{LDBCGrapalytics22:online}; uk-2007 comes from the Koblenz Network Collection~\cite{kunegis2013konect}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

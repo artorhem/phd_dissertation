@@ -1,6 +1,5 @@
 \section{Concurrent Insertion and Analytics}
 \label{sec:eval:dynamic:concurrent}
-\newflag[entire section is new]
 
 Every experiment so far separates writing from reading.
 Experiments in \autoref{sec:eval:dynamic:analytics} ingest the graph before running analytics on it.
@@ -333,5 +332,8 @@ A checkpoint schedule fixes what no single configuration setting can.
 Spacing checkpoints gives eviction time in which nothing prevents it, and a low writer count keeps the dirty data small enough that eviction finishes within those gaps.
 At that operating point \project{} sustains concurrent analytics at the same relative cost as an in-memory system, and it provides a consistent, crash-recoverable checkpoint of the graph it serves.
 
-Two structural changes would address the cause: sharding the edge table so that the checkpoint prevents eviction on only one shard at a time, and a checkpointer that parallelizes within a single tree.
+Writers stall whenever eviction cannot run, and both changes give eviction room to run during a checkpoint.
+Two changes would give eviction room to run during a checkpoint.
+Sharding the edge table confines the eviction-blocking rule to one shard, so the rest of the graph stays evictable, though the pass takes just as long.
+Parallelizing the checkpointer within a single tree shortens the pass itself; newer \wt{} releases provide it, though not the version \project{} builds on.
 Both remain future work.

@@ -1,10 +1,10 @@
-\chapter{Structural Graph Storage in FlexoGraph}
+\chapter{Structural Graph Storage in Flexograph}
 \label{sec:architecture:structural}
 
 % Chapter preamble: scope and structure
 Recall from \autoref{sec:intro} that we decompose our presentation of \project{} into two parts: how it represents structural graphs and then how it incorporates property graphs.
 A graph database must efficiently store and retrieve both the graph's topology (vertices and edges) and the properties attached to them.
-Since analytics tasks operate primarily on the structural graph and point queries and neighborhood queries access properties, these two concerns impose different (sometimes conflicting) layout requirements.
+Analytics tasks operate primarily on the structural graph, while point and neighborhood queries access properties; these two concerns impose different, sometimes conflicting, layout requirements.
 \project{} therefore separates the graph structure from the properties and labels associated with the nodes and edges, devoting a distinct storage layer to each.
 This chapter covers \project{}'s structural graph storage layer: its design principles, data encoding, two structural representations, the graph API, topology cursors, partitioning for parallel analytics, and bulk loading.
 The next chapter (\autoref{sec:architecture:property}) then builds on this foundation to describe how \project{} stores properties and labels.
@@ -13,7 +13,7 @@ The next chapter (\autoref{sec:architecture:property}) then builds on this found
 \section{What Should a Graph Database Provide?}
 \label{arch:requirements}
 
-In~\autoref{sec:bg:workloads}, we discussed the different workloads that are commonly applied to graph-structured data and the access patterns they exhibit.
+In~\autoref{sec:bg:workloads}, we discussed the common graph workloads and the access patterns they exhibit.
 A graph database should provide the following:
 \begin{itemize}
 \item Storage \textbf{formats} that provide good performance on the common access patterns identified in~\autoref{sec:bg:workloads}.
@@ -72,11 +72,10 @@ Implementing PageRank in a graph database exercises all three requirements:
 A graph database must store and retrieve both the structural graph and its properties efficiently, across the full range of workloads discussed in~\autoref{sec:bg:workloads}.
 Because analytics tasks operate on the structural graph and point and neighborhood queries access properties, these two concerns demand different storage layouts.
 A \textbf{graph database should therefore store the graph structure independently of the properties and labels associated with nodes and edges.}
-The structural graph and the property store need different layouts, and separating them provides more opportunities for optimization.
+Separating them provides more opportunities for optimization.
 For example, the structural graph benefits from compact, cache-friendly encodings optimized for sequential scans and high fan-out traversals; properties benefit from columnar layouts that support selective column reads and schema-per-label storage.
 
-We use the \wt{} key-value store as our persistence layer, because it provides three properties essential for graph analytics:
-excellent multi-threaded (non-blocking) read performance, \ac{ACID}-compliant \ac{MVCC} reads, and scaling to datasets larger than RAM.
+We use the \wt{} key-value store as our persistence layer, because it provides three properties essential for graph analytics: multi-threaded (non-blocking) read performance, \ac{ACID}-compliant \ac{MVCC} reads, and an ability to process datasets larger than RAM.
 
 Since \wt{} is an embedded KV store, \project{} runs as a single process: each thread opens a private session with its own cursors, so reads never contend across threads.
 Writes use snapshot isolation: when concurrent transactions modify the same key, \wt{} commits one and rolls back the rest.
@@ -129,8 +128,8 @@ Deleting an edge requires locating the neighbor ID within the blob (a linear sca
 Unlike insertion, deletion cannot use \code{WT\_MODIFY}'s append optimization and requires a full read-modify-write cycle.
 
 This format constrains property storage, as \autoref{arch:prop-embedded} describes.
-For undirected graphs, a single adjacency table stores each edge $(a\text{ --- }b)$ as two directed entries: $(a \rightarrow b)$ and $(b \rightarrow a)$.
 
+For undirected graphs, a single adjacency table stores each edge $(a\text{ --- }b)$ as two directed entries: $(a \rightarrow b)$ and $(b \rightarrow a)$.
 In read-optimized mode, an additional node table stores each vertex's in-degree and out-degree, avoiding a full adjacency-list scan for degree queries.
 For weighted graphs, a separate edge table with composite key $(src, dst)$ stores edge weights.
 
@@ -141,7 +140,6 @@ For weighted graphs, a separate edge table with composite key $(src, dst)$ store
 The EdgeKey representation stores vertices and edges in a single sorted B-tree, keyed by ($src\_id, dst\_id$).
 A reserved out-of-band destination ID (\texttt{0}) marks vertex entries; all other entries are edges.
 Since \texttt{0} is reserved for the node sentinel, \project{} transparently shifts every user-provided ID by $+1$ before storage and by $-1$ during retrieval.
-This is a single-line operation (\code{MAKE\_EKEY(id) = id + 1}).
 
 The value is interpreted as follows:
 \begin{itemize}
@@ -155,9 +153,9 @@ To scan the out-neighborhood of \code{src\_id}, we position the cursor at \code{
 The original EdgeKey design used a single table with an index on \code{(dst\_id, src\_id)} for in-neighborhood access.
 This design required either a full table scan or a secondary index lookup to find a vertex's in-neighbors, both unacceptably slow for random in-neighborhood seek-and-scan workloads.
 To remedy this, \project{} materializes the in-neighborhood in a separate \code{edge\_in} table, keyed on $(dst\_id, src\_id)$, producing the \emph{Split EdgeKey} representation (\autoref{fig:schema:edgekey}).
-The Split EdgeKey trades additional disk space for significantly faster in-neighborhood access, a classic time-space tradeoff.
+The Split EdgeKey trades additional disk space for faster in-neighborhood access.
 \project{} maintains the \code{edge\_in} table internally and does not expose it through the API.
-Wherever this dissertation reports EdgeKey results, the representation measured is Split EdgeKey; the single-table design above appears only as the motivation for it.
+Wherever this dissertation reports EdgeKey results, the representation measured is Split EdgeKey; the original design appears only as the motivation for it.
 Later chapters write \emph{EdgeKey} for brevity.
 
 \paragraph{Leaf page density.}
@@ -183,7 +181,7 @@ The two representations offer complementary tradeoffs:
   \item \textbf{Disk footprint:} The adjacency list is more compact, storing one blob per vertex. EdgeKey stores one row per edge plus key overhead, approximately doubling the on-disk size for undirected graphs.
 \end{itemize}
 
-The choice of representation also interacts with the computation model.
+The choice of representation also interacts with the computation model (\autoref{design:rep_comp_pairing}).
 Vertex-centric algorithms such as PageRank and \ac{BFS} iterate over each vertex's neighborhood in turn; they favor the adjacency list's single-blob reads.
 Edge-centric algorithms that process edges independently (e.g., streaming edge computations) are a natural fit for EdgeKey's per-edge layout, where each edge is an independent B-tree entry that can be processed without deserializing a vertex's full neighbor list.
 
@@ -253,30 +251,9 @@ The \code{GraphBase} interface has four categories of operations, summarized in~
 
 \subsection{Partitioning for Parallel Analytics}
 \label{arch:api:partitioning}
-\newflag[rewritten since Sept 1]
 
-Analytics algorithms parallelize over the vertex set: each thread processes a disjoint subset of vertices and their neighborhoods.
-Partitioning divides the vertex ID space into ranges so that threads can work independently without synchronization on the structural data.
-To run multi-threaded analytics, \texttt{GraphEngine} pins a read-only checkpoint and divides the vertex set into disjoint key ranges.
-Each thread receives its assigned range and creates its own topology and property cursors scoped to that range.
-
-\subsection{Topology Cursor Design}
-\newflag[new degree-distribution figure]
-\label{arch:topology-cursors}
-
-\textbf{Topology cursors} provide bulk operations such as scanning all nodes or iterating a neighborhood.
-\project{} defines four abstract cursor classes: \code{OutCursor} (out-neighborhood), \code{InCursor} (in-neighborhood), \code{NodeCursor} (node iteration), and \code{EdgeCursor} (edge iteration).
-Each representation provides its own cursor implementation: for example, \code{AdjOutCursor} deserializes the packed neighbor blob from a single adjacency table entry, while \code{SplitEKeyOutCursor} iterates successive keys in the edge B-tree.
-
-Topology cursors wrap \wt{} cursors and manage key-range bounds internally.
-The application sets a key range (typically a partition range) via \code{set\_key\_range()}, and the cursor enforces the bounds: each call to \code{next()} returns the next element within the range or signals end-of-range.
-This design frees the application from repeatedly checking whether the cursor has left its assigned partition.
-
-The two representations implement \code{next()} differently.
-An \code{AdjOutCursor} positions the \wt{} cursor at the adjacency table entry for the current vertex and deserializes neighbor IDs from the packed blob one at a time, advancing to the next vertex when the blob is exhausted.
-A \code{SplitEKeyOutCursor} advances the \wt{} cursor to the next key in the B-tree: each key is one edge, so \code{next()} is a single \wt{} cursor advance.
-
-Each thread creates its cursors from \code{GraphBase}, scoped to a partition range that the partitioning strategy described above assigns.
+Analytics algorithms parallelize over the vertex set, so \texttt{GraphEngine} uses a read-only checkpoint and divides the vertex ID space into disjoint key ranges, one per thread.
+Each thread then processes its own vertices and their neighborhoods without synchronizing on the structural data.
 
 \project{} provides three partitioning strategies, each with different cost and load-balance characteristics:
 \begin{itemize}
@@ -287,7 +264,7 @@ Each thread creates its cursors from \code{GraphBase}, scoped to a partition ran
   \item \code{NODE\_COUNT\_FINE}: A finer-grained variant that creates \texttt{num\_threads} $\times$ \texttt{partition\_scale} partitions.  Computing the partition boundaries costs the same $O(1)$ as \code{NODE\_COUNT}, but the finer granularity enables work-stealing schedulers to rebalance load dynamically.
 \end{itemize}
 
-For even finer granularity, \code{get\_work\_chunks(chunk\_size)} returns a vector of small, fixed-size key ranges suitable for task-queue-based parallelism (e.g., Cilk\cite{openCILK}, TBB\cite{IntelTBB}).
+For even finer granularity, \code{get\_work\_chunks(chunk\_size)} returns a vector of small, fixed-size key ranges suitable for task-queue-based parallelism (e.g., Cilk~\cite{openCILK}, TBB~\cite{IntelTBB}).
 
 The choice of strategy depends on the algorithm.
 \ac{BFS} uses \code{get\_work\_chunks}, because direction-optimizing traversal produces irregular, data-dependent load that benefits from dynamic task-queue scheduling.
@@ -349,7 +326,8 @@ slightly faster across all configurations.}
 \end{table}
 
 Vertex-centric processing on the adjacency list benefits most from \code{EDGE\_AWARE} partitioning (80\,s~$\to$~29\,s, a 2.7$\times$ speedup).
-Under \code{NODE\_COUNT}, each thread receives the same number of vertex IDs, but twitter-2010's power-law degree distribution concentrates most edges in a few partitions: the thread assigned to the highest-degree vertices processes orders of magnitude more edges than its peers, and all other threads idle at the iteration barrier.
+Under \code{NODE\_COUNT}, each thread receives the same number of vertex IDs, but twitter-2010's power-law degree distribution concentrates most edges in a few partitions.
+The thread assigned to the highest-degree vertices processes orders of magnitude more edges than its peers, and all other threads idle at the iteration barrier.
 \code{EDGE\_AWARE} eliminates this straggler effect by balancing edge counts across partitions.
 
 Edge-centric configurations show modest or no improvement because edge partitioning, via \code{get\_edge\_range}, already distributes edges evenly by construction; the partitioning strategy governs vertex ranges and affects edge-centric processing only indirectly, through the merge phase.
@@ -378,6 +356,23 @@ This confirms that edge-aware partitioning is most valuable on graphs with high 
     \caption{Degree distributions for the two benchmark graphs. twitter-2010 exhibits pronounced power-law skew: 0.69\% of vertices own 36.2\% of all edges, making node-count partitioning highly imbalanced. soc-LiveJournal has a narrower degree range with negligible skew, so the overhead of edge-aware partitioning outweighs any load-balancing benefit.}
     \label{fig:degree_dist}
 \end{figure}
+
+\subsection{Topology Cursor Design}
+\label{arch:topology-cursors}
+
+\textbf{Topology cursors} provide bulk operations such as scanning all nodes or iterating a neighborhood.
+\project{} defines four abstract cursor classes: \code{OutCursor} (out-neighborhood), \code{InCursor} (in-neighborhood), \code{NodeCursor} (node iteration), and \code{EdgeCursor} (edge iteration).
+Each representation provides its own cursor implementation: for example, \code{AdjOutCursor} deserializes the packed neighbor blob from a single adjacency table entry, while \code{SplitEKeyOutCursor} iterates successive keys in the edge B-tree.
+
+Topology cursors wrap \wt{} cursors and manage key-range bounds internally.
+The application sets a key range (typically a partition range) via \code{set\_key\_range()}, and the cursor enforces the bounds: each call to \code{next()} returns the next element within the range or signals end-of-range.
+This design frees the application from repeatedly checking whether the cursor has left its assigned partition.
+
+The two representations implement \code{next()} differently.
+An \code{AdjOutCursor} positions the \wt{} cursor at the adjacency table entry for the current vertex and deserializes neighbor IDs from the packed blob one at a time, advancing to the next vertex when the blob is exhausted.
+A \code{SplitEKeyOutCursor} advances the \wt{} cursor to the next key in the B-tree: each key is one edge, so \code{next()} is a single \wt{} cursor advance.
+
+Each thread creates its cursors from \code{GraphBase}, scoped to a partition range that the partitioning strategy described above assigns.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Edge-Centric vs.\ Vertex-Centric Read-Path Cost}
@@ -429,7 +424,6 @@ A finer-grained breakdown that isolates cursor traversal, deserialization, and c
 \end{tabular}
 \caption{Execution time for PageRank (10 iterations) and connected components (\ac{WCC}, convergence to fixed point), both with 28 threads. The vertex-centric Shiloach--Vishkin algorithm converges in 3 iterations; the edge-centric label propagation variant converges in 5.}
 \label{tab:ec_vc_time}
-\label{tab:cc_time}
 \end{table}
 
 
@@ -469,12 +463,12 @@ On twitter-2010, the counts are 574\,M and 570\,M; again proportional to~$|V|$, 
   & & EC &    18.3 &    305\,M &   147 &     179 & 11{,}914\,M &  53\,M \\
 \bottomrule
 \end{tabular}
-\caption{\wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence). \code{cursor->next()} advances the cursor position to the next record in the B-tree leaf-page; \code{cursor->search\_near()} positions the cursor at a requested key.
+\caption{\wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence). \code{next()} counts calls to \code{cursor->next()}, which advances to the next record in the B-tree leaf page; \code{seek()} counts calls to \code{cursor->search\_near()}, which positions the cursor at a requested key.
 M~denotes millions. VC = vertex-centric, EC = edge-centric.}
 \label{tab:ec_vc_cursors}
 \end{table}
 
-The vertex-centric implementation is faster despite nearly identical cursor counts (1.78\,s vs.\ 3.23\,s on soc-LiveJournal; 29.4\,s vs.\ 85.5\,s on twitter-2010), because it consumes each packed adjacency list directly: the inner loop indexes into the deserialized neighbor array with no per-edge function-call overhead.
+The vertex-centric implementation is faster despite nearly identical cursor counts (1.8\,s vs.\ 3.2\,s on soc-LiveJournal; 29.4\,s vs.\ 85.5\,s on twitter-2010), because it consumes each packed adjacency list directly: the inner loop indexes into the deserialized neighbor array with no per-edge function-call overhead.
 The edge-centric implementation pays two additional costs: (1)~the \code{AdjEdgeCursor} yields edges one at a time via \texttt{edgelist[pos{+}{+}]}, adding a virtual call per edge, and (2)~the push model requires a merge phase that reduces 28 thread-local accumulator arrays after each iteration.
 Neither cost involves additional cursor operations; the gap is pure compute overhead, not I/O.
 The overhead ratio widens from 1.8$\times$ on soc-LiveJournal to 2.9$\times$ on twitter-2010: under \code{EDGE\_AWARE} partitioning, vertex-centric processing benefits disproportionately from balanced partitions on the skewed graph; the edge-centric merge phase sees a smaller improvement since edge partitioning already distributes work evenly.
@@ -494,7 +488,7 @@ The speedup is smaller than PageRank's 9.4$\times$ because connected components 
 \paragraph{The read-path cost of mutation-friendly storage.}
 The natural pairings (vertex-centric on adjacency list, edge-centric on EdgeKey) represent the best each representation can offer.
 Across both algorithms, the gap between these pairings ranges from 6$\times$ to 15$\times$.
-This is the \emph{read-path cost} of choosing EdgeKey for its mutation advantages: single-entry B-tree inserts with no read-modify-write, no blob contention under concurrent mutation, and $O(1)$ edge deletion.
+This is the \emph{read-path cost} of choosing EdgeKey for its mutation advantages: inserts and deletes each touch a single B-tree entry, with no packed blob to rewrite and no contention between concurrent writers.
 
 Edge-centric processing minimizes this cost by working \emph{with} EdgeKey's grain rather than against it.
 Vertex-centric on EdgeKey demonstrates what happens when the computation model fights the representation: the system pays the full $O(|V| + |E|)$ cursor cost of EdgeKey \emph{and} the overhead of reconstructing packed adjacency lists that the representation avoids storing by design.
@@ -502,7 +496,6 @@ Choosing the right computation model transforms EdgeKey from pathologically slow
 
 \subsection{Dissecting a Single PageRank Iteration}
 \label{sec:eval:pr_breakdown}
-\newflag[new subsection]
 
 The timing results in \autoref{tab:ec_vc_time} reveal large gaps between representations but do not isolate where each iteration spends its time.
 To attribute the cost, we designed a microbenchmark that runs a single vertex-centric PageRank iteration through four cumulative phases, each adding one layer of work:
@@ -540,7 +533,7 @@ All runs use 28 threads with \code{EDGE\_AWARE} partitioning.
 \bottomrule
 \end{tabular}
 \caption{Wall-clock breakdown of a single vertex-centric PageRank iteration (28 threads, \code{EDGE\_AWARE} partitioning).
-Cursor: B-tree \texttt{cursor->next()} traversal; Deser.: Flexograph's deserialization layer (\texttt{record\_to\_adjlist} for the adjacency list, edge-entry reconstruction for EdgeKey); Compute: score accumulation and update.
+Cursor: B-tree \texttt{cursor->next()} traversal; Deser.: \project{}'s deserialization layer (\texttt{record\_to\_adjlist} for the adjacency list, edge-entry reconstruction for EdgeKey); Compute: score accumulation and update.
 Initial cursor positioning accounts for $<\!0.1\%$ in all cases and is omitted.}
 \label{tab:pr_breakdown}
 \end{table}
@@ -549,19 +542,19 @@ Initial cursor positioning accounts for $<\!0.1\%$ in all cases and is omitted.}
 On EdgeKey, cursor movement accounts for 90--93\% of iteration time.
 Each edge is an independent B-tree entry, so a full scan requires $O(|V|+|E|)$ calls to \texttt{cursor->next()}: 69\,M on soc-LiveJournal and 1.96\,B on twitter-2010.
 The B-tree page-traversal cost of each call is small individually, but multiplied by the edge count it overwhelms everything else.
-Deserialization (Flexograph's own overhead layer) accounts for only 1--4\%, because per-edge key extraction (\texttt{ekey\_get\_key} + \texttt{push\_back}) involves no bulk memory copy.
+Deserialization (\project{}'s own overhead layer) accounts for only 1--4\%, because per-edge key extraction (\texttt{ekey\_get\_key} + \texttt{push\_back}) involves no bulk memory copy.
 
 \paragraph{Adjacency list: compute becomes visible.}
 On the adjacency list, cursor traversal drops to 24--52\%, because only $O(|V|)$ cursor calls are needed; each call returns a packed blob containing all neighbors.
 The compute phase (score accumulation over the deserialized neighbor array) takes 30--65\% of the iteration, becoming the largest component on the larger graph.
 Deserialization is modest at 12--17\%: a single \texttt{get\_value} call, a \texttt{memcpy} of the degree field, and a \texttt{vector::assign} that copies the neighbor array.
 
-\paragraph{Flexograph's deserialization overhead is small and unavoidable.}
-Across both representations, Flexograph's deserialization layer adds 1--17\% to iteration time.
+\paragraph{\project{}'s deserialization overhead is small and unavoidable.}
+Across both representations, \project{}'s deserialization layer adds 1--17\% to iteration time.
 This copy is necessary: \wt{} exposes record data through a cursor whose underlying page buffer may be evicted or reused after the cursor advances.
-Flexograph must copy the data into application-owned memory before calling \texttt{cursor->next()}.
+\project{} must copy the data into application-owned memory before calling \texttt{cursor->next()}.
 For the adjacency list, \texttt{record\_to\_adjlist()} extracts the degree via \texttt{memcpy} and copies the neighbor array with \texttt{vector::assign}; for EdgeKey, the per-edge \texttt{push\_back} is even cheaper.
-Eliminating this copy would require pinning \wt{} pages for the duration of the computation; this would conflict with \wt{}'s cache-eviction policy and is not exposed by its public API.
+Eliminating this copy would require pinning \wt{} pages for the duration of the computation; such pinning is not supported by \wt{}'s public API, and would conflict with its cache-eviction policy.
 The practical overhead ceiling is therefore set by cursor traversal cost, not by the deserialization layer.
 
 \subsection{Takeaway}
@@ -573,7 +566,7 @@ The practical overhead ceiling is therefore set by cursor traversal cost, not by
 
   \item \textbf{The gap between the natural pairings (VC--adjacency list vs.\ EC--EdgeKey) is the irreducible read-path cost of mutation-friendly storage,} and it can be budgeted at design time based on the expected read--write ratio of the workload.
   
-  \item \textbf{Flexograph's deserialization layer adds modest overhead (1--17\%) that is architecturally unavoidable} (\autoref{sec:eval:pr_breakdown}): the dominant cost is \wt{} cursor traversal, not the application's data-copying layer.
+  \item \textbf{\project{}'s deserialization layer adds modest overhead (1--17\%) that is architecturally unavoidable} (\autoref{sec:eval:pr_breakdown}): the dominant cost is \wt{} cursor traversal, not the application's data-copying layer.
 \end{enumerate}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%

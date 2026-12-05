@@ -12,9 +12,11 @@ A uniform property cursor abstraction lets query code switch between modes witho
 \label{arch:prop-motivation}
 
 Structural storage optimizes for topology traversal: sequential access to neighborhoods, fast degree lookups, and parallel scans across the vertex ID space.
-Property storage optimizes for attribute access: point lookups on a single vertex's attributes, selective reads of one column across many vertices, and schema-aware type extraction.
-Structure and properties are distinct kinds of data that queries consume independently more often than together: graph analytics such as PageRank and BFS traverse only topology, while point lookups and column scans read only attributes.
+Property storage optimizes for attribute access: point lookups on a single vertex's attributes and selective reads of one column across many vertices.
+Queries usually read structure and properties independently: graph analytics such as PageRank and BFS traverse only topology, while point lookups and column scans read only attributes.
 This disjointness justifies storing each in a layout tuned to its access pattern, without splitting the system into separate stores.
+Reading the structure and properties independently is the dominant pattern in graph benchmarks, not a restriction \project{} imposes.
+Analytics restricted to a subset of the graph, whether by label or by a property predicate, are expressible through the interfaces \project{} already provides.
 
 Consider the LDBC \ac{SNB}~\cite{erling2015ldbc} Person vertex as a running example.
 A PageRank computation iterates over every vertex's in-neighborhood and accumulates scores; it never reads \texttt{firstName}, \texttt{birthday}, or \texttt{browserUsed}.
@@ -39,7 +41,8 @@ This tension motivates offering both an embedded mode (properties co-located wit
 \autoref{fig:ldbc-snb-schema} shows the LDBC SNB schema that serves as the running example throughout this chapter.
 Two features of this schema surface design problems that a property storage layer must solve.
 First, vertex types are independently numbered: a Person and a Post may share the same source ID, so the storage layer must disambiguate them.
-Second, in the subset of the LDBC SNB schema we target, each pair of endpoint labels maps to exactly one edge type (\textsc{knows} connects only Person$\to$Person, \textsc{hasCreator} connects only Post$\to$Person), so edge labels can be inferred from endpoint labels without an explicit label column.
+Second, in the subset of the LDBC SNB schema we target, each pair of endpoint labels maps to exactly one edge type: \textsc{knows} connects only Person$\to$Person, and \textsc{hasCreator} only Post$\to$Person.
+Edge labels can therefore be inferred from endpoint labels, without an explicit label column.
 This property does not hold in general: multiple edge types may connect the same vertex-type pair. 
 Supporting the general case requires adding an edge-type field to the key, a straightforward extension we omit because our target schema does not need it.
 
@@ -47,7 +50,7 @@ Both storage modes require knowing which schema applies to a given vertex, so we
 The remainder of this chapter addresses four design questions:
 \begin{enumerate}
   \item How to identify each vertex's label efficiently.
-  \item How to store vertex and edge properties (inline vs.\ columnar).
+  \item How to store vertex and edge properties (embedded/inline vs.\ columnar).
   \item How to handle non-unique vertex IDs across labels.
   \item How to handle multi-valued attributes (e.g., a set of email addresses).
 \end{enumerate}
@@ -72,7 +75,8 @@ The simplest option maintains a separate graph representation per vertex label: 
 Edges whose endpoints share a label stay within a single representation, so a \texttt{knows} edge between two Person vertices is straightforward.
 However, an edge that crosses label boundaries, such as a \texttt{hasCreator} edge from a Post to a Person, spans two representations.
 Traversing that edge requires a foreign-key-like lookup into the destination label's table, an operation that is difficult to batch and that breaks sequential scan patterns.
-\autoref{fig:label:two-reps} illustrates the problem: iterating through the neighborhood of a Post vertex in the Post table requires repeated random lookups into the Person table to resolve each \texttt{hasCreator} destination, much as chasing foreign keys in a normalized relational schema does.
+\autoref{fig:label:two-reps} illustrates the problem.
+Iterating the neighborhood of a Post vertex requires a random lookup into the Person table for each \texttt{hasCreator} destination, much as chasing foreign keys in a normalized relational schema does.
 
 \begin{figure}[htbp]
   \centering
@@ -144,9 +148,7 @@ Because \wt{} sorts keys lexicographically via \texttt{memcmp}, all IDs are stor
 After this byte-swap, the label tag occupies the first byte of the stored key, so \wt{}'s lexicographic comparison groups vertices with the same label contiguously in the B-tree.
 A label-filtered scan is therefore a simple key-range bound.
 
-Edge labels are determined implicitly from the labels of their endpoints.
-We assume that each pair of endpoint labels maps to exactly one edge label, a condition that holds in the LDBC SNB schema (\autoref{fig:ldbc-snb-schema}).
-Under this assumption, no label column is needed in the edge key, and the edge label is recovered by inspecting \code{VTYPE\_OF(src)} and \code{VTYPE\_OF(dst)}.
+Edge labels are determined implicitly from the labels of their endpoints (\autoref{arch:prop-motivation}): no label column is needed in the edge key, and the edge label is recovered by inspecting \code{VTYPE\_OF(src)} and \code{VTYPE\_OF(dst)}.
 
 This design contrasts with two alternatives.
 TuGraph~\cite{linBuildingHighPerformanceGraph2024} stores the label in the vertex \emph{value}, requiring a value read to determine it.
@@ -192,7 +194,7 @@ Each vertex label gets its own property table (e.g., \code{person\_props}, \code
 \paragraph{Column groups in \wt{}.}
 A \wt{} column group physically splits a table's value columns into a separate B-tree.
 When a table has multiple column groups, each group's data lives in its own B-tree file; a cursor opened on one column group reads only that group's pages (e.g., \code{colgroup:person\_props:temporal} reads only that temporal column).
-Omitting a \code{get\_value()} call on a column group is not sufficient to avoid I/O: \wt{} loads entire pages into its buffer pool regardless of whether the application reads the value.
+Omitting a \code{get\_value()} call on a column group still costs I/O: \wt{} loads entire pages into its buffer pool regardless of whether the application reads the value.
 Column groups fix this by placing different columns in physically separate B-trees, so pages from one group are never loaded during a scan that targets a different group.
 
 \paragraph{Column-group assignments.}
@@ -227,18 +229,27 @@ Contrast \autoref{fig:schema:property:embedded} with \autoref{fig:schema:propert
   \label{fig:schema:property:columnar}
 \end{figure}
 
-To our knowledge, \project{} is the first system to provide \textbf{disk-based columnar property access on a graph storage engine}; per-column I/O isolation inherits \wt{}'s ACID transactions, MVCC, crash recovery, and buffer pool management without re-implementation.
-GraphflowDB~\cite{graphflowdb2021Gupta} achieves columnar access but operates entirely in memory; TuGraph~\cite{linBuildingHighPerformanceGraph2024} is disk-based but packs all properties into a single blob with no per-column isolation.
-
 \paragraph{Multi-valued attributes.}
 Multi-valued attributes (e.g., a Person's set of email addresses) cannot be stored in typed columns because the number of values per vertex varies.
-These are handled by secondary tables with composite keys \texttt{(vertex\_id, index)}, storing one value per row, retrieved via a prefix range scan on the vertex's ID.
+\project{} stores them in secondary tables keyed by \texttt{(vertex\_id, index)}, one value per row, and retrieves them with a prefix range scan on the vertex ID.
+
+\paragraph{\project{} compared to other columnar graph databases.}
+To our knowledge, \project{} is the first disk-based graph storage engine to \textbf{\emph{combine} file-granular columnar property access with full MVCC transactional support}.
+KùzuDB~\cite{feng2023kuzu} is also a disk-based columnar store; it differs from \project{} in file granularity, in buffer management, and in concurrency control.
+KùzuDB keeps all columns in a single data file, allocating contiguous page ranges per column so that a scan reads only the requested columns, where \project{} places each column group in a separate \wt{} B-tree file so that a scan touches only that file's pages.
+KùzuDB manages its own buffer pool in anonymous memory, reading with \texttt{pread()} and evicting with \texttt{MADV\_DONTNEED}, which decouples it from the OS page cache; \wt{} maintains its own cache backed by the OS page cache.
+\wt{} provides MVCC, WAL-ordered crash recovery, and named checkpoints, while KùzuDB enforces single-writer serialization through shadow paging with stop-the-world checkpoints.
+Per-column files permit independent compaction, I/O scheduling, and cache hinting per column group; we do not claim an out-of-core advantage from the layout itself.
+GraphflowDB~\cite{graphflowdb2021Gupta} achieves columnar access but operates entirely in memory.
+TuGraph~\cite{linBuildingHighPerformanceGraph2024} is disk-based but packs all properties into a single blob with no per-column isolation; it is built on LMDB, retains LMDB's single-writer limitation, and repacks entire adjacency values on edge inserts.
+
+
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Choosing Between Modes}
 \label{arch:prop-choosing}
 
-The embedded and columnar modes represent different points in a performance tradeoff space.
+The embedded and columnar modes favor different access patterns.
 This section provides a qualitative comparison; we quantify the tradeoff experimentally in \autoref{sec:eval:emb-vs-col}.
 
 \paragraph{Point queries.}
@@ -372,7 +383,7 @@ The loader preserves the stricter ordering regardless of mode so that the same p
 \label{arch:prop-bulk:spool}
 
 The ordering constraint means vertex properties cannot be written during vertex loading.
-Accumulating all property blobs in memory until the edge phase completes is expensive: at SF-10, the Comment type alone has approximately 15 million variable-length records.
+Accumulating all property blobs in memory until the edge phase completes is expensive: at scale factor~10, the Comment type alone has approximately 15 million variable-length records.
 
 The loader instead streams each property record to a binary spool file on disk.
 A node-property record is \texttt{[typed\_id(8\,B)\,|\,size(4\,B)\,|\,data[]]};
@@ -385,7 +396,7 @@ The flush phase reads each spool sequentially and issues one \code{set\_node\_pr
 LDBC SNB CSVs use plain integer IDs.
 The loader translates each CSV ID into a labeled vertex ID (\autoref{arch:typed-ids}) via per-type \code{SnbIdMap}s: sorted vectors of \texttt{(ldbc\_id, typed\_id)} pairs supporting $O(\log n)$ binary-search lookup.
 At 16 bytes per entry, these use less than half the memory of an equivalent \code{std::unordered\_map} (40--50 bytes per entry with bucket overhead).
-At SF-10, the comment ID map drops from approximately 600\,MB to 240\,MB.
+At scale factor~10, the comment ID map drops from approximately 600\,MB to 240\,MB.
 After the vertex phase, each map is read-only; concurrent lookups during edge loading require no synchronization.
 
 \subsection{Pipeline Phases}

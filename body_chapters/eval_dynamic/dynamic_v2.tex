@@ -59,7 +59,6 @@ update log,
 
 \section{Insertion Scalability}
 \label{sec:eval:dynamic:scalability}
-\newflag[new peak-throughput table]
 
 We insert the edges of graph500-24 while varying the number of writer threads from 1 to 72 to identify each system's optimal concurrency (\autoref{fig:dynamic-scaling}).
 \autoref{tab:scalability-peak} lists each system's single-thread and peak throughput.
@@ -115,7 +114,7 @@ GraphOne issues blind writes and performs no existence checks during inserts; bo
 This gap in \project{}'s insertion throughput against GraphOne and Teseo is the persistence machinery tax defined in~\autoref{sec:eval:dynamic}.
 % EDITED: forward references reordered to match the new section order.
 % \autoref{sec:wt-ingest-overhead} attributes it per edge and separates it from the B-tree work that any transactional sorted index would perform; \autoref{sec:eval:dynamic:durability} prices the durability guarantees that none of these baselines provide at all.
-\textcolor{red}{\autoref{sec:eval:dynamic:durability} first prices the durability guarantees that none of these baselines provide at all; \autoref{sec:wt-ingest-overhead} then attributes what remains per edge and separates it from the B-tree work that any transactional sorted index would perform.}
+\autoref{sec:eval:dynamic:durability} first prices the durability guarantees that none of these baselines provide at all; \autoref{sec:wt-ingest-overhead} then attributes what remains per edge and separates it from the B-tree work that any transactional sorted index would perform.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure*}[h!]
   \centering
@@ -204,7 +203,6 @@ The results are in \autoref{tab:analytics-main}.
 
 Recall that, at this point, the in-memory baselines hold the graph only as a transient structure that will be lost if the system shuts down or crashes; there are neither redundant copies nor durable snapshots.
 
-\newflag[new: cold-open cost]
 \textbf{Cold-open cost.}
 Unlike the purely in-memory baselines, \project{} stores the graph in \wt{}.
 Immediately after ingestion, data resides as dirty pages in the buffer cache.
