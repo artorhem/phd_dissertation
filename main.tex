@@ -200,7 +200,7 @@ Users must choose between persistent, transactional graph storage and fast analy
 We present \project{}, a graph database built on top of \wt{}, a transactional key-value store used in production.
 \project{} inherits \wt{}'s crash recovery and transactional properties without the engineering cost of building them anew.
 \project{} supports both analytical and transactional property graph workloads.
-Across 10 queries from the Linked Data Benchmark Council's Social Network Benchmark (LDBC SNB), \project{} is $4$--$7\times$ faster than Neo4j on point lookups and aggregates and up to $4\times$ faster on full-graph analytical scans via parallel columnar reads.
+Across 14 queries from the Linked Data Benchmark Council's Social Network Benchmark (LDBC SNB), \project{} is $6$--$15\times$ faster than Neo4j on the five point-lookup and aggregate queries, and faster than KùzuDB on all five; KùzuDB's vectorized scans outperform \project{} on the BI queries.
 Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.48\,M edges/sec ($3\times$ LiveGraph), and post-ingestion graph analytics performance remains competitive with purpose-built dynamic graph systems across all kernels and scales.
 On structural, static graph analytics, \project{} is competitive with in-memory graph analytics engines and outperforms out-of-core engines, while providing transactional semantics that specialized in-memory dynamic graph containers lack.
 \end{abstract}

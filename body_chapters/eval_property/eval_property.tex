@@ -2,14 +2,14 @@
 \section{Property Graph Queries}
 \label{sec:eval:property}
 
-We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite comparing seven graph storage systems on structural and property graph workloads: Neo4j, ArangoDB, JanusGraph, OrientDB, PostgreSQL (via SQLG), NebulaGraph, and AsterDB.
+We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite comparing seven graph storage systems on structural and property graph workloads: Neo4j (v3.2), ArangoDB (v2.8), JanusGraph (v1.0), OrientDB (v2.2), PostgreSQL (v9.6, via SQLG), NebulaGraph (v3.8), and AsterDB.
 The AsterDB artifact uses Apache TinkerPop's Gremlin traversal language~\cite{apachetinkerpop} as a uniform query interface: each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 The uniform interface comes at a cost that the artifact does not account for, and that we quantify in \autoref{sec:eval:microbenchmarks}: the provider path and the harness configuration together dominate the reported property mutation latencies.
 \project{} bypasses this layer entirely, running all benchmarks through its native C++ API.
 We evaluate \project{}'s property graph capabilities in three experiments of increasing scope.
 First, we measure individual structural and property operations in isolation~(\autoref{sec:eval:microbenchmarks}).
-Second, we benchmark 14 composite queries that combine structural traversal with property access, derived from the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} at scale factor~3~(\autoref{sec:eval:property-ldbc}).
-The dataset contains ${\sim}800$\,K vertices and ${\sim}3.5$\,M edges across 4~entity types and 7~relation types (schema in \autoref{fig:ldbc-snb-schema}).
+Second, we benchmark 14 composite queries that combine structural traversal with property access, derived from the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} at scale factor~30~(\autoref{sec:eval:property-ldbc}).
+The dataset contains ${\sim}89$\,M vertices and ${\sim}542$\,M edges across 4~entity types and 7~relation types (schema in \autoref{fig:ldbc-snb-schema}).
 Third, we run iterative algorithms on the full cit-Patents graph and compare \project{} to graph database baselines~(\autoref{sec:eval:property-graphalytics}).
 
 \input{body_chapters/eval_property/eval_microbenchmarks.tex}
@@ -19,13 +19,13 @@ Third, we run iterative algorithms on the full cit-Patents graph and compare \pr
 \label{sec:eval:property-ldbc}
 
 The microbenchmarks above isolate individual primitives; we now examine how those primitives compose under realistic query workloads.
-We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to Neo4j (Cypher), ArangoDB (AQL), and NeuG~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
+We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to KùzuDB (v0.11.3)~\cite{feng2023kuzu} (Cypher, embedded columnar), Neo4j (Cypher), ArangoDB (AQL), and NeuG (v0.1.1)~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
 We exclude AsterDB from this comparison: although its RocksDB backend persists structural data, its Gremlin bridge keeps vertex properties in an in-memory map that is never populated from storage, so property reads return null and property writes never reach storage; additionally, all edges are stored under a single default label, preventing label-filtered traversals.
 
 % We run 10~queries derived from the LDBC SNB specification, organized into four categories (\autoref{tab:ldbc-queries}).
 % \emph{Point queries} (R1, X1) fetch all properties of a single vertex.
 % \emph{Aggregates} (A2, A3, X5) count edges matching a date-range predicate.
-% \emph{Multi-hop traversals} (X3, IC-3, IC-9) combine 2-hop structural traversal with property filters.
+% \emph{Multi-hop traversals} (X3, IC-3, IC-9-1hop) combine 2-hop structural traversal with property filters.
 % \emph{BI scans} (BI-1, BI-12) aggregate over all vertices of a type.
 % We also measure write operations (W1, W2).
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -33,42 +33,44 @@ We exclude AsterDB from this comparison: although its RocksDB backend persists s
   \centering
   % \footnotesize
   \setlength{\tabcolsep}{3pt}
-  \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ll rrrrr@{}}
+  \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ll rrrrrr@{}}
     \toprule
-    & & \multicolumn{2}{c}{\project{} AdjList} & & & \\
+    & & \multicolumn{2}{c}{\project{} AdjList} & & & & \\
     \cmidrule(lr){3-4}
-    Cat. & Query & Emb & Col & Neo4j & Arango & NeuG \\
+    Cat. & Query & Emb & Col & KùzuDB & Neo4j & Arango & NeuG$^\dagger$ \\
     \midrule
     \multirow{2}{*}{Point (\textmu{}s)}
-    & R1   & \textbf{7.28}  & 14.2  & 28.4  & 19.8  & 802 \\
-    & X1   & \textbf{6.05}  & 7.63  & 22.1  & 15.2  & 544 \\
+    & R1   & \textbf{2.41}  & 4.80  & 51.5  & 27.0  & 20.5  & 732 \\
+    & X1   & \textbf{2.55}  & 3.93  & 1{,}698  & 20.9  & 15.3  & 512 \\
     \midrule
     \multirow{3}{*}{Aggr (\textmu{}s)}
-    & A2   & \textbf{12.8}  & 16.9  & 66.2  & 38.4  & 805 \\
-    & A3   & \textbf{13.8}  & 22.2  & 82.3  & 64.2  & 850 \\
-    & X5   & 10.2  & \textbf{7.68}  & 55.8  & 29.1  & 866 \\
+    & A2   & \textbf{10.7}  & 10.7  & 186  & 82.0  & 73.7  & 779 \\
+    & A3   & \textbf{45.0}  & 64.2  & 243  & 300  & 182  & 799 \\
+    & X5   & \textbf{3.40}  & 3.77  & 13{,}369  & 52.2  & 38.0  & 825 \\
     \midrule
     \multirow{3}{*}{Multi (ms)}
-    & X3   & \textbf{0.24}  & 1.9  & 13.1  & 13.3  & 1.1 \\
-    & IC-3   & 29.0  & 29.0  & 7.6  & 46.0  & \textbf{3.8} \\
-    & IC-9   & \textbf{1.5}  & 17.7  & 65.4  & 188.8  & 29.8 \\
+    & X3   & 0.86  & \textbf{0.84}  & 17.4  & 29.8  & 37.8  & 1.00 \\
+    & IC-3   & 11.4  & 11.6  & 110  & 10.4  & 167  & \textbf{3.81} \\
+    & IC-9-1hop   & \textbf{0.58}  & 14.0  & 153  & 220  & 399  & 15.8 \\
     \midrule
     \multirow{2}{*}{Scan (s)}
-    & BI-1   & ---  & \textbf{0.40}  & 1.78  & 6.67  & 0.89 \\
-    & BI-12   & ---  & 1.24  & 2.66  & 1.51  & \textbf{0.09} \\
+    & BI-1   & ---  & 2.57  & \textbf{0.10}  & 14.3  & 55.2  & 6.80 \\
+    & BI-12   & ---  & 8.39  & \textbf{0.44}  & 15.4  & 17.4  & 0.70 \\
     \midrule
-    \multirow{4}{*}{Write (\textmu{}s)}
-    & W1   & 110  & 413  & 26.2  & \textbf{21.3}  & 190{,}420 \\
-    & W2   & 165  & 454  & 30.9  & \textbf{26.9}  & 192{,}304 \\
-    & W3   & 170  & 436  & 68.0  & \textbf{60.7}  & --- \\
-    & X4   & \textbf{11.3}  & 117  & 37.4  & 20.4  & --- \\
+    \multirow{4}{*}{Write (ms)}
+    & W1   & 0.73  & 0.74  & 7.12$^\dagger$  & 0.17  & \textbf{0.049}  & 1{,}834 \\
+    & W2   & \textbf{0.016}  & 0.021  & 6.45$^\dagger$  & 0.16  & 0.075  & 1{,}811 \\
+    & W3   & 65.3  & 66.3  & 9.14$^\dagger$  & 0.17  & \textbf{0.063}  & 3{,}645 \\
+    & X4   & \textbf{0.007}  & 0.010  & 6.06$^\dagger$  & 0.16  & 0.044  & 1{,}847 \\
     \bottomrule
   \end{tabular*}
-  \caption{LDBC SNB query p50 latency, scale factor~3.
-    Units: \textmu{}s for point, aggregate, and write queries;
-    ms for multi-hop queries; seconds for scan queries.
-    Neo4j and ArangoDB point/aggregate queries measured via batched execution
-    (1000 queries per request) to amortize per-request overhead.
+  \caption{LDBC SNB query p50 latency, scale factor~30.
+    Units: \textmu{}s for point and aggregate queries;
+    ms for multi-hop and write queries; seconds for scan queries.
+    Query-language systems batch 1000 operations per request
+    (\texttt{UNWIND}/\texttt{FOR-IN}); $^\dagger$~=~batching unavailable
+    (NeuG, which has no runtime \texttt{UNWIND}) or infeasible
+    (KùzuDB writes, which exhaust memory).
     Emb~=~embedded properties, Col~=~columnar.
     Best per row in \textbf{bold}; ---~=~not applicable.}
   \label{tab:ldbc-queries}
@@ -79,7 +81,7 @@ We exclude AsterDB from this comparison: although its RocksDB backend persists s
 We benchmark 14 queries organized into five categories
 (\autoref{tab:ldbc-queries}): point reads, aggregates, multi-hop traversals,
 BI scans, and writes.
-Five queries (IC-3, IC-9, X3, BI-1, BI-12) are derived from the LDBC SNB
+Five queries (IC-3, IC-9-1hop, X3, BI-1, BI-12) are derived from the LDBC SNB
 Interactive and Business Intelligence workloads; we note simplifications below.
 The remaining read queries (R1, X1, A2, A3, X5) are targeted microbenchmarks
 that isolate individual access patterns (single-vertex property fetches and
@@ -99,10 +101,14 @@ Post parameters are generated similarly, stratified by incoming
 \textsc{likes} count.
 
 Neo4j and ArangoDB operate as client-server systems, so every individual query carries a request round-trip, query parsing, and result serialization.
-Measured single-shot, Neo4j R1 takes $1.95$\,ms, of which ${\approx}$98\% is per-request and query-parse overhead: Neo4j's no-op round-trip alone costs ${\approx}$1.5\,ms.
-NeuG and \project{}, by contrast, are embedded stores with no network layer.
-To avoid penalizing Neo4j and ArangoDB for an architectural choice orthogonal to query-engine performance, we batch 1,000 parameterized queries in a single \texttt{UNWIND} request (Cypher) or \texttt{FOR-IN} loop (AQL) and divide by the batch size, amortizing per-request overhead to $<$3\,$\mu$s.
+Measured single-shot, Neo4j R1 takes $1.76$\,ms, of which ${\approx}$98\% is per-request and query-parse overhead: Neo4j's no-op round-trip alone costs ${\approx}$1.5\,ms.
+KùzuDB, though embedded, incurs per-query parsing and planning overhead.
+NeuG and \project{}, by contrast, pay neither the network round-trip nor per-query parsing.
+To avoid penalizing Neo4j, ArangoDB, and KùzuDB for an architectural choice orthogonal to query-engine performance, we batch 1,000 parameterized queries in a single \texttt{UNWIND} request (Cypher) or \texttt{FOR-IN} loop (AQL) and divide by the batch size, amortizing per-request overhead to $<$3\,$\mu$s.
 NeuG requires no such batching: it is embedded and its query plan cache (keyed by query string) eliminates repeated planning.
+Neo4j and ArangoDB batch writes the same way, committing once per batch, which cuts their per-operation write cost by $13$--$38\times$.
+Batching the writes is unavailable for NeuG, which offers no runtime \texttt{UNWIND}, and infeasible for KùzuDB, where batched writes exhaust memory; both are marked $\dagger$ in \autoref{tab:ldbc-queries}.
+\project{} commits once per operation throughout.
 Each query is run 100~times after warmup, cycling through the 90~parameter
 values; we report the median (p50) latency.
 \autoref{tab:ldbc-queries} reports the results.
@@ -116,7 +122,7 @@ whose \texttt{creationDate} falls within a supplied date range.
 A2 counts outgoing \textsc{knows} edges, A3 counts outgoing \textsc{likes}
 edges (to Posts), and X5 counts incoming \textsc{likes} edges on a given Post.
 \project{} Adjacency~List with embedded storage dominates all point and aggregate queries.
-R1 completes in $7$\,$\mu$s on \project{}, $3.9\times$ faster than Neo4j ($28$\,$\mu$s), $2.7\times$ faster than ArangoDB ($20$\,$\mu$s), and $110\times$ faster than NeuG ($802$\,$\mu$s).
+R1 completes in $2.4$\,$\mu$s on \project{}, $11\times$ faster than Neo4j ($27$\,$\mu$s), $9\times$ faster than ArangoDB ($21$\,$\mu$s), $21\times$ faster than KùzuDB ($52$\,$\mu$s), and $300\times$ faster than NeuG ($732$\,$\mu$s).
 
 % A potential concern with a direct C++ API is developer effort compared to declarative query languages such as Cypher and Gremlin.
 % In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
@@ -127,7 +133,7 @@ On iterative algorithms, Gremlin framework and index-resolution overhead consume
 In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
 
 \textbf{Multi-hop traversals.}
-Multi-hop queries (X3, IC-3, IC-9) combine structural traversal
+Multi-hop queries (X3, IC-3, IC-9-1hop) combine structural traversal
 with property filters.
 X3 implements a simplified variant of LDBC IC-2: given a Person, it traverses
 outgoing \textsc{knows} edges to find friends, hops to their Posts via reverse
@@ -137,14 +143,14 @@ Unlike IC-2, X3 retrieves only Posts (not Comments).
 IC-3 follows LDBC IC-3: a 2-hop \textsc{knows} expansion to find
 friends-of-friends located in a given country, ranked by common-friend count
 (top~10).
-IC-9 follows LDBC IC-9: friends' messages (Posts and Comments) created before a
+IC-9-1hop follows LDBC IC-9: friends' messages (Posts and Comments) created before a
 cutoff date, ranked by recency (top~20).
-Our IC-9 traverses only direct friends (1-hop), whereas the LDBC specification
-includes friends-of-friends (2-hop).
+It traverses only direct friends, whereas the LDBC specification
+includes friends-of-friends (2-hop); the name records that deviation at the point of reading.
 %
-X3 favors \project{} at $0.24$\,ms, $4.6\times$ faster than NeuG ($1.1$\,ms) and $55\times$ faster than Neo4j ($13.1$\,ms).
-IC-9 also favors \project{} ($1.5$\,ms) over Neo4j ($65.4$\,ms, $44\times$) and ArangoDB ($188.8$\,ms, $126\times$).
-However, IC-3 reverses the ranking: NeuG completes in $3.8$\,ms, Neo4j in $7.6$\,ms, and \project{} in $29.0$\,ms.
+X3 favors \project{} at $0.84$\,ms in columnar mode, close to NeuG ($1.00$\,ms) and $36\times$ faster than Neo4j ($29.8$\,ms); KùzuDB takes $17.4$\,ms.
+IC-9-1hop also favors \project{} ($0.58$\,ms embedded) over Neo4j ($220$\,ms, $380\times$) and ArangoDB ($399$\,ms, $690\times$).
+However, IC-3, which implements the 2-hop specification as written, reverses the ranking: NeuG completes in $3.81$\,ms, Neo4j in $10.4$\,ms, and \project{} in $11.4$\,ms.
 IC-3 fully expands the 2-hop \code{knows} neighborhood, which is large for well-connected persons.
 NeuG's in-memory CSR iterates each vertex's neighbor list in a single sequential memory scan per hop, while \project{} must issue a \wt{} B-tree cursor seek and page-level scan for each neighbor list, paying the cost of B-tree traversal at every hop.
 
@@ -158,32 +164,37 @@ BI-12 follows LDBC BI-12: scan all Posts, traverse \textsc{hasCreator} to
 identify the author, and return the top-10 creators by post count.
 %
 BI queries require columnar storage: scanning all Posts in embedded mode would deserialize the full property blob per vertex, negating the scan advantage.
-In columnar mode, BI-1 takes $404$\,ms, $4.4\times$ faster than Neo4j ($1{,}783$\,ms) and $16.5\times$ faster than ArangoDB ($6{,}666$\,ms); NeuG takes $892$\,ms.
 The columnar layout reads only the temporal and length column groups, skipping content columns entirely.
-For BI-12, NeuG excels at $93$\,ms, $13.4\times$ faster than \project{} ($1{,}245$\,ms).
-BI-12 adds an edge hop per Post; NeuG's CSR iterates these hops sequentially in memory, while \project{} pays a B-tree cursor seek per hop.
+At scale factor~30, KùzuDB dominates both BI queries.
+BI-1 completes in $0.10$\,s on KùzuDB, $26\times$ faster than \project{} columnar ($2.57$\,s), $68\times$ faster than NeuG ($6.80$\,s), and $143\times$ faster than Neo4j ($14.3$\,s).
+KùzuDB's vectorized execution engine processes each scan in bulk column batches, while \project{}'s column-group B-trees require a per-row cursor advance.
+KùzuDB also leads BI-12 at $0.44$\,s, with NeuG close behind at $0.70$\,s, against \project{} columnar's $8.39$\,s.
+BI-12 adds an edge hop per Post to identify its author, which KùzuDB resolves inside the same vectorized pipeline while \project{} pays a B-tree cursor seek per hop.
 
 \textbf{Write operations.}
 W1--W3 and X4 insert vertices and edges with properties.
-W1 inserts a Person vertex with all scalar properties and an
-\textsc{isLocatedIn} edge (LDBC Insert~1).
+W1 inserts a Person vertex with all scalar properties and four edges (LDBC
+Insert~1).
 W2 inserts a bidirectional \textsc{knows} edge between two Persons (LDBC
 Insert~4).
-W3 inserts a Post vertex with a \textsc{hasCreator} edge to its author (LDBC
-Insert~6).
+W3 inserts a Post vertex with \textsc{hasCreator}, \textsc{containerOf}, and
+\textsc{isLocatedIn} edges (LDBC Insert~6).
 X4 inserts a \textsc{likes} edge from a Person to a Post (LDBC Insert~5).
 %
-ArangoDB and Neo4j dominate W1--W3 ($21$--$68$\,$\mu$s), because their write paths are optimized for single-document upserts (insert key if not exists, update if it does) through mature, heavily tuned storage engines.
-\project{} takes $110$--$170$\,$\mu$s in embedded mode; each write opens a WiredTiger transaction, performs a B-tree cursor insert, and commits, overhead that is amortized in bulk ingest but visible at single-operation granularity.
-X4 (single edge insert with no vertex creation) favors \project{} at $11$\,$\mu$s, where the cost reduces to a single cursor insert.
-NeuG takes ${\sim}$190\,ms on W1 and W2, three orders of magnitude slower than every other system, likely reflecting the cost of mutating its mmap-based CSR representation, which is optimized for read traversals.
+With batched execution, ArangoDB achieves the lowest write latencies, W1 in $49$\,$\mu$s and W3 in $63$\,$\mu$s, with Neo4j following at ${\sim}0.17$\,ms.
+For pure edge inserts \project{} is fastest: W2 completes in $16$\,$\mu$s and X4 in $7$\,$\mu$s, each a single B-tree cursor insert.
+W1 and W3 are slower, and the cost tracks the degree of the endpoint each new edge attaches to.
+\project{} appends into a sorted adjacency list, so the seek grows with that degree: W1's \textsc{hasInterest} target holds $300$\,K in-edges ($0.73$\,ms) and W3's \textsc{isLocatedIn} target holds $12.5$\,M ($65$\,ms).
+ArangoDB and Neo4j avoid this with per-node adjacency structures that make an append constant-time regardless of degree.
+KùzuDB, which cannot batch its writes, takes $6$--$9$\,ms across all four operations.
+NeuG takes ${\sim}1.8$\,s per write (${\sim}2{,}500\times$ slower): each write carries a unique ID, which defeats the query plan cache that its reads rely on.
 
 \section{Embedded vs.\ Columnar Trade-off}
 \label{sec:eval:emb-vs-col}
 
 The two property storage modes offer a clear, query-dependent trade-off (\autoref{tab:ldbc-queries}, Emb vs.\ Col columns).
-For point queries and single-hop reads, both modes perform similarly (R1: $7$\,$\mu$s embedded, $14$\,$\mu$s columnar), because the dominant cost is the structural cursor seek, not the property read.
-For multi-hop traversals that access properties at each hop, embedded mode wins decisively: IC-9 takes $1.5$\,ms embedded vs.\ $17.7$\,ms columnar ($12\times$); IC-5 (not shown) takes $2.65$\,ms vs.\ $15.2$\,ms ($5.7\times$).
+For point queries and single-hop reads, both modes perform similarly (R1: $2.4$\,$\mu$s embedded, $4.8$\,$\mu$s columnar), because the dominant cost is the structural cursor seek, not the property read.
+For multi-hop traversals that access properties at each hop, embedded mode wins decisively: IC-9-1hop takes $0.58$\,ms embedded vs.\ $14.0$\,ms columnar ($24\times$).
 The overhead stems from columnar mode's per-hop cost: at each traversal step, the query opens a cursor on the target column group's B-tree, while embedded mode reads properties inline from the already-fetched vertex or edge value.
 
 Conversely, BI queries that scan a single column benefit from columnar storage.
@@ -192,15 +203,16 @@ Embedded mode is impractical for these queries, because every row's full propert
 
 % This trade-off suggests a deployment strategy: use embedded mode for OLTP-style queries (point lookups, narrow multi-hop traversals) and columnar mode for analytical scans over single property columns.
 % In practice, the choice can be made per edge or vertex label, since each label's property table is independent.
-Because each vertex or edge label has its own property table, the choice between embedded and columnar storage is not global: the operator assigns each property to the mode that matches its access pattern at schema-definition time.
-Properties accessed during multi-hop traversals (e.g., \code{creationDate} for date-range filters) belong in embedded storage; properties scanned in bulk for analytics (e.g., \code{length} for BI-1) belong in column groups.
-A property that serves both roles can be stored in both representations, trading additional write cost for read performance on both paths.
+\project{} selects the storage mode at database creation time, and every label within an instance uses the mode so chosen.
+Because each label's properties occupy an independent \wt{} table, per-label selection is architecturally feasible: columnar for scan-heavy labels, embedded for point-query-heavy ones, within one database.
+We state this as a consequence of the layout and do not demonstrate it.
+The results do, however, suggest the deployment default: embedded mode for OLTP-style workloads of point lookups and narrow multi-hop traversals, and columnar mode where the primary access pattern is an analytical scan over individual property columns.
 
 \section{Graph Algorithms}
 \label{sec:eval:property-graphalytics}
 
-The experiments above measure per-operation and per-query latency on moderately sized property graphs.
-We now scale to cit-Patents (3.77\,M vertices, 16.5\,M edges), a structural graph an order of magnitude larger than the LDBC SNB dataset, and test full-graph iterative algorithms against the same baselines.
+The experiments above measure per-operation and per-query latency.
+We now turn from queries to whole-graph iterative algorithms, run on cit-Patents (3.77\,M vertices, 16.5\,M edges), a purely structural graph, against the graph databases of the AsterDB artifact.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[h!]
   \centering
@@ -228,9 +240,8 @@ We now scale to cit-Patents (3.77\,M vertices, 16.5\,M edges), a structural grap
 \autoref{tab:graph-algorithms} reports algorithm runtimes.
 PageRank (PR), community detection (CDLP), and weakly-connected components (WCC) are full-graph iterative algorithms; BFS and shortest path (SP) are single-pair traversals matching the Gremlin baselines.
 \project{} Adjacency~List completes PageRank in 0.3\,s, more than a $1000\times$ faster than Neo4j (429\,s) and nearly $8000\times$ faster than OrientDB (2{,}560\,s).
-WCC finishes in 0.3\,s vs.\ Neo4j's 998\,s ($\approx 3000\times$).
-These systems are designed for OLTP queries and assume that when analytics are necessary, they are part of an ETL workflow, exporting the structural graph for external processing using a specialized graph processing system.
-\project{} lets us bypass this costly ETL process without jeopardizing query performance.
+WCC finishes in 0.3\,s vs.\ Neo4j's 998\,s ($\approx 3000\times$); this margin is similar to the performance the AsterDB paper reports when comparing against graph processing systems~\cite{moAsterEnhancingLSMstructures2025}.
+These systems target OLTP queries and defer analytics to a specialized graph processing system fed by an ETL pipeline; \project{} eliminates this step without sacrificing query performance.
 ArangoDB and JanusGraph exceed the 2-hour timeout on all iterative algorithms but complete the single-pair traversals quickly (BFS in 30 to 100\,ms, SP in 30 to 110\,ms) where their native shortest-path implementations apply.
 PostgreSQL also times out on all iterative algorithms and takes $\approx$11\,s for the single-pair traversals.
 \project{} runs parallel C++ algorithm implementations directly on the \wt{} B-tree; graph databases execute these benchmarks using the TinkerPop abstraction layer. %graph databases execute interpreted procedures through their query engines, adding per-iteration overhead that compounds across the thousands of supersteps these algorithms require.
@@ -239,6 +250,8 @@ To quantify the per-call overhead of the Gremlin/TinkerPop query layer, we decom
 (2)~\emph{vertex-lookup}, which additionally resolves a vertex by its index; and
 (3)~the full PageRank step, which traverses the vertex's neighbors.
 The per-call costs are 4.34 µs, 6.41 µs, and 12.75 µs respectively, revealing that 50\% of Neo4j's PageRank time is spent on Gremlin framework overhead (34\%) and vertex index resolution (16\%) rather than actual edge traversal.
-Even if this overhead were entirely eliminated, \project{} remains $\approx700\times$ faster.
+We therefore compute \project{}'s margin against Neo4j's edge-traversal component alone: removing both the framework overhead and the index resolution leaves the $6.34$\,$\mu$s per step that Neo4j spends traversing edges inside its storage engine, and \project{} is $\approx700\times$ faster than that residue.
+Neo4j's native Java Embedded Core API, which we did not use, removes the query-interface layers but still pays this component.
+The comparison therefore does not rest on the choice of query interface: the bottleneck is per-edge pointer chasing through doubly-linked fixed-size relationship records, which any interface to that store format inherits.
 
 

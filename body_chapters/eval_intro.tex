@@ -117,7 +117,7 @@ We generate the Graph500 and uniform random graphs with the Teseo graph generato
 
 \paragraph{Property graphs.}
 The property graph evaluation uses five datasets beyond the structural graphs listed above.
-The LDBC Social Network Benchmark (SNB) at scale factor~3 defines a property graph with ${\sim}800$\,K vertices and ${\sim}3.5$\,M edges across 4~entity types (Person, Post, Comment, Forum) and 7~relation types (schema in
+The LDBC Social Network Benchmark (SNB) at scale factor~30 defines a property graph with ${\sim}89$\,M vertices and ${\sim}542$\,M edges across 4~entity types (Person, Post, Comment, Forum) and 7~relation types (schema in
 \autoref{fig:ldbc-snb-schema}).
 We use cit-Patents (3.77\,M vertices, 16.5\,M edges) for comparing whole-graph analytics performance to graph databases.
 The microbenchmarks use two structural graphs, DBLP co-authorship (${\sim}317$\,K vertices, ${\sim}1$\,M edges) and WikiTalk (${\sim}2.4$\,M vertices, ${\sim}5$\,M edges), and two property graphs from the AsterDB artifact, LDBC and Freebase.
@@ -141,7 +141,7 @@ The dynamic experiments (\autoref{sec:eval:dynamic}) use the GFE benchmarking dr
 The property graph experiments (\autoref{sec:eval:property}) use the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a Docker-based benchmark suite with Apache TinkerPop's Gremlin traversal language as a uniform query interface.
 Each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 \project{} bypasses this layer and runs benchmarks through its native C++ API; we quantify the overhead of the provider path in~\autoref{sec:eval:microbenchmarks}.
-The LDBC SNB queries are additionally compared to NeuG~\cite{NeuG2025Alibaba}, an embedded mmap-based CSR system that accepts Cypher queries.
+The LDBC SNB queries are additionally compared to two embedded systems that the artifact does not cover: KùzuDB~\cite{feng2023kuzu}, a disk-based columnar graph database, and NeuG~\cite{NeuG2025Alibaba}, an mmap-based CSR system; both accept Cypher queries.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]
@@ -167,9 +167,10 @@ The LDBC SNB queries are additionally compared to NeuG~\cite{NeuG2025Alibaba}, a
     & LiveGraph & Transactional edge log, mmap-backed \\
     & GraphOne  & Lock-free ring buffer, background archiver \\
     \midrule
-    \multirow{7}{*}{\shortstack[l]{Property\\graph}}
+    \multirow{8}{*}{\shortstack[l]{Property\\graph}}
     & Neo4j      & Native graph database (Cypher) \\
     & ArangoDB   & Multi-model document store (AQL) \\
+    & KùzuDB       & Embedded disk-based columnar (Cypher) \\
     & NeuG       & Embedded mmap-based CSR (Cypher) \\
     & AsterDB    & LSM-tree backed (native API) \\
     & JanusGraph & Distributed, pluggable backends \\

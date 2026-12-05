@@ -37,7 +37,7 @@ The second stage translated each LDBC query specification into a C++ function op
 For each query, we provided the LLM with the specification's input parameters, output schema, sort order, and limit, along with the schema interfaces from the first stage.
 It produced imperative traversal code: topology cursors (\code{get\_out\_nodes\_id}, \code{get\_in\_nodes\_id}) for structural hops, property cursors (\code{NodePropCursor}, \code{EdgePropCursor}) for attribute access, and standard-library containers for intermediate results.
 Point queries (R1, X1) reduce to a single \code{get\_node\_properties} call and schema deserialization.
-Multi-hop queries (IC-3, IC-9) expand to nested loops over neighbor lists with property-predicate filters.
+Multi-hop queries (IC-3, IC-9-1hop) expand to nested loops over neighbor lists with property-predicate filters.
 BI queries (BI-1, BI-12) use sequential column-group cursor scans over all vertices of a type.
 The generated code totals approximately 2{,}500 lines of C++ across 18~query functions.
 
