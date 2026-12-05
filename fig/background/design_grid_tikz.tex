@@ -1,0 +1,76 @@
+%% Distillation of the graph data management design space (Figure 3.2).
+%% TikZ replacement for fig/background/design_grid.pdf.
+%%
+%% Rules and geometry are taken verbatim from the original PDF (page 531 x 482 pt).
+%% The y axis is flipped (y=-0.45pt) so the coordinates below are the original PDF
+%% coordinates unchanged; the 0.45 factor reproduces the \includegraphics[scale=0.45]
+%% the float used, so this renders at the same final size.
+%%
+%% Content differs from the original in four ways:
+%%  0. The pointer to \autoref{fig:design_space} lives in the caption, not in
+%%     the artwork: the column rules run full height, so an in-figure note
+%%     spanning two columns collided with them.
+%%  1. The structural row no longer pretends to be an inventory.  The original
+%%     listed six systems in one cell and two in the other while omitting GTX,
+%%     LiveGraph, GraphIn, LSMGraph and BACH, so a reader could not tell whether a
+%%     cell was complete.  \autoref{fig:design_space} carries the full structural
+%%     taxonomy, subdivided by consistency class; this figure now names
+%%     representatives and points there, rather than competing with it.
+%%  2. The transactional cell is completed to the four systems
+%%     \autoref{design:dynamic_structural} lists as transactional.
+%%  3. "?" means "unoccupied" in both places it appears.  The static property-graph
+%%     cell no longer appends a question mark to a description; it carries the same
+%%     "?" with the description demoted to a parenthetical.
+%%  4. The first-person legend ("I don't know which system implements it") is gone
+%%     from the artwork and restated in third person in the caption.
+%%
+%% Uses base TikZ only -- no extra \usetikzlibrary.
+
+\begin{tikzpicture}[
+  x=0.45pt, y=-0.45pt,
+  rule/.style = {draw=black, line width=0.45pt},
+  %% 20.1 pt Arial-Bold in the original, at 24 pt line pitch
+  c/.style    = {anchor=center, align=center, inner sep=0pt, outer sep=0pt,
+                 font=\sffamily\bfseries\fontsize{9.05}{10.8}\selectfont},
+  %% 18.1 pt in the original
+  cs/.style   = {anchor=center, align=center, inner sep=0pt, outer sep=0pt,
+                 font=\sffamily\bfseries\fontsize{8.15}{9.7}\selectfont},
+  %% 16 pt in the original terms; the static column is the narrowest
+  tiny/.style = {anchor=center, align=center, inner sep=0pt, outer sep=0pt,
+                 font=\sffamily\bfseries\fontsize{7.2}{8.6}\selectfont},
+]
+
+%% ---- rules (unchanged from the original) ---------------------------------
+\draw[rule] (110.4,  0.4) -- (110.4, 414.5);   % row labels | content
+\draw[rule] (257.8, 50.6) -- (257.8, 414.5);   % transactional | non-transactional
+\draw[rule] (409.2,  0.4) -- (409.2, 414.5);   % dynamic | static
+\draw[rule] (109.9, 51.1) -- (409.7,  51.1);   % under "Dynamic Graphs"
+\draw[rule] (  0.7,106.3) -- (529.5, 106.3);   % under the header band
+\draw[rule] (  0.7,241.8) -- (529.5, 241.8);   % property | structural
+\draw[rule] (  1.2,105.8) -- (  1.2, 414.5);   % left border
+\draw[rule] (529.0,  0.4) -- (529.0, 414.5);   % right border
+\draw[rule] (109.9,  0.9) -- (529.5,   0.9);   % top border
+\draw[rule] (  0.7,414.0) -- (529.5, 414.0);   % bottom border
+
+%% ---- headers -------------------------------------------------------------
+\node[c]  at (259.8, 26.0) {Dynamic Graphs};
+\node[cs] at (469.1, 53.6) {Static\\Graphs};
+\node[c]  at (184.1, 78.7) {Transactional};
+\node[c]  at (333.5, 78.7) {Non-\\transactional};
+
+%% ---- row labels ----------------------------------------------------------
+\node[c] at (55.8, 174.0) {Property\\Graphs};
+\node[c] at (55.8, 327.9) {Structural\\Graphs};
+
+%% ---- property graph row --------------------------------------------------
+\node[c] at (184.1, 174.0) {Graph DB\\Neo4j\\KùzuDB\\ArangoDB};
+\node[c] at (333.5, 174.0) {?};
+\node[c]  at (469.1, 152.0) {?};
+\node[tiny] at (469.1, 198.0) {(read-only\\property-graph\\snapshots)};
+
+%% ---- structural graph row ------------------------------------------------
+\node[c] at (184.1, 327.9) {Teseo\\GTX\\Sortledton\\LiveGraph};
+\node[c] at (333.5, 327.9) {GraphOne\\GraphBolt\\STINGER\\ASPEN\\\dots};
+\node[c] at (469.1, 327.9) {Static GPS};
+
+\end{tikzpicture}
