@@ -114,14 +114,16 @@ We demonstrate that such a system remains competitive with purpose-built systems
 This dissertation presents the design of \project{}, a flexible and performant \ac{HGTAP} database system.
 \project{} has been designed for a single-node setting and provides a fully transactional \ac{API} for updating and querying a graph.
 Rather than building a custom storage engine, \project{} is built on the \wt{}~\cite{WiredTigerDocumentation} key-value store, inheriting a mature transaction manager, write-ahead log, and buffer pool at no additional engineering cost.
+\project{} is an embedded C++ library; a programmer links it into an application and accesses the graph through a native \ac{API}.\footnote{The title of this dissertation refers to workload coverage, not system completeness; integrating a high-level query language is future work (\autoref{sec:future:query-lang}).}
 
 \project{} encodes two analytics-friendly structural layouts (adjacency lists and a \acf{CSR} approximation) as sorted key ranges in \wt{}, producing sequential scan performance for analytics.
 It extends these layouts with a typed property storage layer supporting both embedded and columnar modes.
 \project{} eliminates the preprocessing step that other systems require before running analytics; its persistent layouts are ready for analysis at all times.
-Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.48\,M edges/sec on the write-optimized layout (\autoref{fig:dynamic-scaling}), while property-mutation latencies are three to four orders of magnitude lower than those of Neo4j~\cite{neo4j} and JanusGraph~\cite{janusgraph}.
+Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.69\,M edges/sec on the write-optimized layout (\autoref{fig:dynamic-scaling}), while property-mutation latencies are three to four orders of magnitude lower than those of Neo4j~\cite{neo4j} and JanusGraph~\cite{janusgraph}.
+Under concurrent ingest and analytics, \project{} retains $61\%$ of its write throughput and sustains $1.45\times$ the absolute throughput of LiveGraph, while providing crash-recoverable checkpoints.
 
-A programmer uses \project{} through a library API that provides read-only snapshot iterators over neighborhoods and properties to express analytics tasks.
-The API exposes both neighborhood and edge-stream iterators, so the same algorithm can be written as a vertex program or an edge program and run against either representation.
+The \ac{API} provides read-only snapshot iterators over neighborhoods and properties to express analytics tasks.
+It exposes both neighborhood and edge-stream iterators, so the same algorithm can be written as a vertex program or an edge program and run against either representation.
 We modified the \ac{GAPBS}~\cite{beamer2015gap} to use this API and show that \project{}'s end-to-end analytics performance matches in-memory systems while scaling to out-of-core graphs.
 We also evaluate the benefits of storing the graph's structure independently from its properties and contrast it with the choice to store them together.
 
@@ -129,7 +131,8 @@ We also evaluate the benefits of storing the graph's structure independently fro
 A system purpose-built for a single regime can outperform \project{} in that niche; Teseo significantly outperforms us on dynamic graph ingest and update operations.
 No other system we evaluate matches its breadth while providing full transactional guarantees.
 
-Our contributions are as follows.
+\project{} reuses \wt{}'s native MVCC, ACID transactions, crash recovery, and buffer pool rather than reimplementing them.
+Our contributions lie in how the requirements of graph storage are mapped onto those primitives, and are as follows.
 \begin{itemize}
   \item The design of \project{}, a hybrid graph database built on \wt{} that unifies OLTP and OLAP graph workloads in a single persistent store without ETL or preprocessing.
   \item An analysis of analytics-friendly data layouts and a demonstration of how adjacency-list and CSR-like representations can be encoded as sorted key ranges in a key-value store to preserve scan locality.
@@ -143,8 +146,10 @@ Our contributions are as follows.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[]{fig/spider_chart_v2.pdf}
-  \caption{\project{} delivers robust performance across the entire spectrum of operating conditions common in graph data management. Each axis represents a workload class; points closer to the boundary indicate better performance relative to the best system in that class.\PM{replace this diagram.}}
+  \includegraphics[width=0.8\columnwidth]{fig/spider_chart_v3.pdf}
+  \caption{\project{} delivers robust performance across the entire spectrum of operating conditions common in graph data management.
+  Each axis is a workload class, and a system's position on it is its distance from the best system in that class: the outer ring is the best result, and the rings inside it mark $10\times$, $100\times$ and $1000\times$ slower.
+  \project{} is the only system that stays near the outer ring on every axis.}
   \label{fig:fg-spider}
 \end{figure}
 

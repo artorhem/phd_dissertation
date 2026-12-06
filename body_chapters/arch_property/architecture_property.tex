@@ -133,22 +133,27 @@ An initial prototype implemented this approach as a user-space framework that re
 \label{arch:typed-ids}
 
 \project{}'s labeled-vertex-ID scheme refines Alternative~3 (ID-space partitioning) by fixing the partition boundaries at schema definition time rather than at load time.
-\project{} reserves the top 8 bits of the 64-bit vertex ID as a \emph{label tag}; the remaining 56 bits hold a label-local counter:
+\project{} reserves the top \texttt{VTYPE\_BITS} bits of the 64-bit vertex ID as a \emph{label tag}, a compile-time constant set to~8 throughout our evaluation; the remaining 56 bits hold a label-local counter:
 \[
   \texttt{id} = \underbrace{L}_{\text{8 bits}} \;\|\; \underbrace{\text{counter}}_{\text{56 bits}}
 \]
+This encoding and the operations below are written for the default \texttt{VTYPE\_BITS}~$=8$.
 Extracting the label is a single shift, and the range of all vertices with label~$L$ is a static interval; neither requires runtime state:
 \[
   \textsc{vtype\_of}(\texttt{id}) = \texttt{id} \gg 56
   \qquad
   \text{range}(L) = \bigl[L \ll 56,\; (L{+}1) \ll 56\bigr)
 \]
+This gives $256$ label types and $2^{56}$ vertices per type.
+None of the datasets or workloads we surveyed approached the $256$ label-type limit, and widening \texttt{VTYPE\_BITS} to 16 bits still allows $2^{48}$ vertices per type.
 
 Because \wt{} sorts keys lexicographically via \texttt{memcmp}, all IDs are stored as big-endian 8-byte blobs: big-endian layout makes byte order coincide with numeric order, and raw comparison avoids the decoding overhead of \wt{}'s native variable-length integer formats (\texttt{I}, \texttt{Q}).
 After this byte-swap, the label tag occupies the first byte of the stored key, so \wt{}'s lexicographic comparison groups vertices with the same label contiguously in the B-tree.
 A label-filtered scan is therefore a simple key-range bound.
 
 Edge labels are determined implicitly from the labels of their endpoints (\autoref{arch:prop-motivation}): no label column is needed in the edge key, and the edge label is recovered by inspecting \code{VTYPE\_OF(src)} and \code{VTYPE\_OF(dst)}.
+Supporting multi-edges requires appending an edge-label byte and, for multiple edges of the same type, a sequence number to the key; this increases key size by $1$--$9$ bytes in both layouts while preserving \wt{}'s lexicographic ordering.
+We leave implementing this to future work.
 
 This design contrasts with two alternatives.
 TuGraph~\cite{linBuildingHighPerformanceGraph2024} stores the label in the vertex \emph{value}, requiring a value read to determine it.

@@ -79,6 +79,8 @@ We use the \wt{} key-value store as our persistence layer, because it provides t
 
 Since \wt{} is an embedded KV store, \project{} runs as a single process: each thread opens a private session with its own cursors, so reads never contend across threads.
 Writes use snapshot isolation: when concurrent transactions modify the same key, \wt{} commits one and rolls back the rest.
+Each graph operation runs in its own \wt{} transaction, so this conflict resolution applies at the granularity of a single insertion, deletion, or property update.
+Reader and writer threads never block one another, and analytics tasks run against a frozen checkpoint rather than the live tables.
 
 \project{} addresses the three requirements identified in~\autoref{arch:requirements} as follows.
 \emph{Requirement~1} (formats) is met by providing two structural representations, Adjacency List and EdgeKey, each with distinct performance tradeoffs.
@@ -119,6 +121,7 @@ This format lets us modify adjacency lists via the \code{WT\_MODIFY} API (\autor
 Instead of rewriting the entire value, \code{WT\_MODIFY} stores a change record (an offset, a length, and replacement bytes) in the \wt{} cache and write-ahead log (if enabled).
 On an edge insertion, \code{WT\_MODIFY} appends the new neighbor ID to the blob and updates the degree prefix, recording only the delta (the 8-byte neighbor ID and the 4-byte degree update) rather than the full neighbor list.
 This reduces cache pressure and \ac{WAL} volume, particularly for high-degree vertices where the full adjacency list may span tens of kilobytes.
+\wt{} materializes the full value after accumulating ${\approx}200$ updates.
 
 Concurrent insertions to high-degree vertices, however, contend because they modify the same blob: each \code{WT\_MODIFY} targets the same key, and under snapshot isolation only one such modification can commit.
 This motivates the EdgeKey representation (\autoref{arch:edgekey}), where each edge is an independent key-value pair.
@@ -176,7 +179,7 @@ The two representations offer complementary tradeoffs:
 
   \item \textbf{Write (edge delete):} EdgeKey deletes a single key. The adjacency list must scan the blob to locate the neighbor, remove it, and shift remaining entries.
 
-  \item \textbf{Concurrent writes:} EdgeKey inserts to different edges never contend, even for the same vertex, because each edge is a separate key. Adjacency list insertions to the same vertex contend on the shared blob under snapshot isolation.
+  \item \textbf{Concurrent writes:} In EdgeKey, each edge forms a unique key, so concurrent insertions of edges sharing either vertex never conflict. Write conflicts are limited to vertex records: two transactions creating the same new vertex, or updating the same vertex's degree (if stored). Adjacency list insertions to the same vertex contend on the shared blob under snapshot isolation.
 
   \item \textbf{Disk footprint:} The adjacency list is more compact, storing one blob per vertex. EdgeKey stores one row per edge plus key overhead, approximately doubling the on-disk size for undirected graphs.
 \end{itemize}
