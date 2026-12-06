@@ -9,7 +9,7 @@ This section measures what those mechanisms cost, by ablation: starting from \pr
 The ingest and post-ingestion analytics results reported elsewhere in this chapter all run with both mechanisms disabled, which is the fastest configuration; the concurrent experiments of \autoref{sec:eval:dynamic:concurrent} enable checkpointing, since an analytics pass reads a checkpoint.
 % The ablation eliminates a hypothesis: if \project{}'s persistence machinery were expensive, the throughput gap that appears between Felxograph's performance and that of Teseo, LiveGraph, and GraphOne (none of which are run durably either) would need no further explanation.
 The ablation eliminates a hypothesis: if \project{}'s persistence machinery were expensive, the throughput gap that appears between \project{}'s performance and that of Teseo, LiveGraph, and GraphOne (none of which are run durably either) would need no further explanation.
-The measurements below show that the machinery is cheap, so the ingest gap must have another cause.
+The measurements below show that the machinery costs little, so the ingest gap must have another cause.
 
 \subsection{The configurations}
 \label{sec:eval:dynamic:durability:configs}
@@ -99,7 +99,7 @@ The two do not interact: the product of the marginal costs predicts the configur
 \paragraph{The redo log is the expensive mechanism.}
 Almost the whole of the $1.67\times$ is attributable to the log.
 Removing it lifts throughput by $58\%$ with checkpointing left on and by $59\%$ with it off.
-Removing checkpointing is worth about $5\%$ either way, roughly an order of magnitude less than the log.
+Removing checkpointing lifts it by about $5\%$ whether the log is on or off, roughly an order of magnitude less.
 Each inserted edge is its own \wt{} transaction, so the log receives one record per edge and its cost scales with the edge count, whereas a checkpoint's cost scales with the volume of dirty pages it must reconcile and is amortized over everything that accumulated since the last one.
 
 \paragraph{The checkpointing cost does not generalize.}
@@ -152,7 +152,7 @@ The log costs writers $37\%$ of their throughput while it costs readers nothing 
 \autoref{sec:eval:dynamic:concurrent} runs the same reader and writer counts against a full analytics pass rather than PageRank alone.
 
 \textsc{none} removes every persistence mechanism: no redo log, no checkpointing, a cache large enough that the graph never approaches an eviction threshold.
-Removing them was worth $1.67\times$ in total.
+\textsc{none} is therefore $1.67\times$ faster than the fully durable configuration.
 Yet \textsc{none} is the configuration behind the ingest and post-ingestion analytics numbers reported elsewhere in this chapter, including those where the gap relative to the in-memory comparison systems is widest.
 The ablation therefore excludes the write-ahead log and checkpointing as explanations for that gap, and leaves the 3 to 5$\times$ to be accounted for by what \wt{} still does once both are off.
 \autoref{sec:wt-ingest-overhead} attributes that cost per inserted edge.

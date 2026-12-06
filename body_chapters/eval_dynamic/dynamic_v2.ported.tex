@@ -30,7 +30,7 @@ Even with logging and checkpointing off, every edge insert traverses the full B-
 We call this the \textbf{\emph{storage-engine access-path cost}}: the cost of traversing a data structure that is persistable by design.
 It is not the cost of persisting data. Write-ahead logging and checkpointing are turned off unless noted otherwise, and \autoref{sec:eval:dynamic:durability} measures their impact on writer throughput separately.
 \autoref{sec:wt-ingest-overhead} measures what the B-tree access costs us on the ingest path.
-GraphOne and LiveGraph decouple durability from their in-memory representation and pay essentially nothing for the option.
+GraphOne and LiveGraph decouple durability from their in-memory representation, and the option costs them essentially nothing.
 
 These designs have consequences, however.
 GraphOne enforces no transactional consistency during updates.
@@ -240,7 +240,7 @@ The competing systems incur no comparable cost, because they require no reconcil
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 This cost is analogous to the preprocessing time we report for the out-of-core systems in \autoref{sec:eval:ooc}: in both cases a system must convert its ingested representation into one suitable for analytics before kernels can run.
-The critical difference is what benefit this overhead brings.
+The difference is what each system gets for it.
 The out-of-core systems build a single-purpose on-disk layout that is discarded after the benchmark; the in-memory baselines hold a transient structure that is lost on shutdown.
 \project{}'s checkpoint produces a crash-recoverable snapshot: the graph is durable on disk and available for future queries without re-ingestion.
 The cold open is therefore a one-time cost: \project{} pays it to move from a write-optimized in-memory cache to a persistent, consistent read snapshot, which then serves analytics at in-memory speed.

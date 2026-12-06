@@ -14,7 +14,7 @@ The workload never approaches these levels.
 These settings leave almost no disk I/O on the write path; ingesting graph500-24 writes $0.6$\,GiB.
 
 \emph{What CPU overhead does \wt{} still impose on the ingest path once we turn persistence off?}
-Answering this question establishes the performance penalty \project{} pays for using a general-purpose transactional storage engine rather than a purpose-built in-memory index.
+Answering this question establishes the performance cost of using a general-purpose transactional storage engine rather than a purpose-built in-memory index.
 
 \paragraph{Persistence components are negligible.}
 \label{sec:wt-overhead-persistence}
@@ -86,7 +86,7 @@ Each page access also stamps the page with the current value of a connection-wid
 Ranking pages by that stamp costs the writers nothing: the eviction server walks the queue and sorts it, and here it evicts nothing (\autoref{tab:wt-eviction-counters}).
 
 A pure in-memory index eliminates all this bookkeeping.
-Teseo, for example, has no page cache, no eviction, and no hazard pointers, and pays nothing in this category.
+Teseo, for example, has no page cache, no eviction, and no hazard pointers, so it incurs no cost in this category.
 Yet this protocol runs on every \wt{} page access even when the cache stays far below every eviction threshold.
 
 At 1 writer, the protocol costs 1,047\,ns per edge (8\%).
