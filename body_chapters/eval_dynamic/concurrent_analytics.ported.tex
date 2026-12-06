@@ -29,25 +29,138 @@ GraphOne is excluded because its update throughput collapses $115\times$ under t
 Teseo is excluded because it deadlocks under concurrent readers and writers~\cite{sortledton2022Fuchs,libinzhou2025GTX}.
 
 \project{} runs the EdgeKey layout with an $800$\,GiB cache and the write-ahead log switched off.
-Checkpointing, which the other experiments in this chapter disable, is enabled here: the analytics passes read checkpoints, so the checkpoint server has to run.
-Passes read whichever checkpoint the server has most recently published rather than forcing a fresh one of their own; forcing one per pass stalls the writers almost completely, as \autoref{sec:eval:dynamic:concurrent:forced} shows.
-\wt{}'s background checkpoint server runs throughout, at the interval set by \texttt{checkpoint=(wait=$N$)}, and $N$ is $10$\,s unless we say otherwise.
+Checkpointing, which the other experiments in this chapter disable, is enabled here: the analytics passes read checkpoints, so checkpoints have to be produced.
+We can either force a fresh checkpoint at the start of each analytics pass, or leave \wt{}'s background checkpoint server running and have the analytics threads read the latest checkpoint it has produced.
+We do the latter; forcing one per pass stalls the writers almost completely, as \autoref{sec:eval:dynamic:concurrent:forced} shows.
+That server runs throughout, at the interval set by \texttt{checkpoint=(wait=$N$)}, and $N$ is $10$\,s unless we say otherwise.
 All experiments in this section were run on Machine A (\autoref{tab:eval-hardware}).
 
-Eviction runs at \wt{}'s default thresholds, the right-hand column of \autoref{tab:wt-eviction-knobs}.
-\autoref{sec:eval:dynamic:dirty} raised \texttt{eviction\_dirty\_target} and \texttt{eviction\_dirty\_trigger} to $85\%$ and $95\%$ instead, because that experiment needed \project{} to behave as much like an in-memory system as it could, and deferring every write was how to get there: eviction wrote nothing at all for the first $31$ minutes of that run.
+Eviction runs at \wt{}'s default thresholds (see the right-hand column of \autoref{tab:wt-eviction-knobs}).
+In \autoref{sec:eval:dynamic:dirty} we had raised \texttt{eviction\_dirty\_target} and \texttt{eviction\_dirty\_trigger} to $85\%$ and $95\%$ respectively, because that experiment needed \project{} to behave as much like an in-memory system as it could, and deferring every write was how to get there: eviction wrote nothing at all for the first $31$ minutes of that run.
 A checkpoint reconciles every dirty page into its on-disk page image, so its duration depends on how much dirty data has accumulated since the last one, and this workload needs its checkpoints short.
-Leaving eviction at its defaults keeps it working throughout, which holds the dirty set down and the checkpoints with it; \autoref{sec:eval:dynamic:concurrent:mechanism} shows what happens when they lengthen.
+Leaving eviction at the \wt{} defaults keeps it working throughout this experiment, which holds the dirty set down and the checkpoint durations with it; \autoref{sec:eval:dynamic:concurrent:mechanism} shows what happens when they lengthen.
 
-\wt{} tracks two quantities here, each with its own thresholds.
-\emph{Dirty data} is the bytes in pages whose images a checkpoint or an eviction must write out.
-\emph{Update bytes} counts only the in-memory update chains to which \project{} appends on every edge insertion, not the page images that hold them.
-\wt{} never sets the update-bytes thresholds directly; it derives each one as half of its dirty-data counterpart, so \texttt{eviction\_updates\_trigger} sits at half of \texttt{eviction\_dirty\_trigger}'s default $20\%$ of the cache.
-On our $800$\,GiB cache that puts it at $80$\,GiB, and it is the threshold that binds in this workload.
-Once update bytes cross that threshold, \wt{} conscripts application threads into performing eviction themselves.
+The thresholds that bind here are the derived \texttt{updates} family of \autoref{sec:eval:dynamic:dirty}: \wt{} sets each at half of its dirty-data counterpart, so \texttt{eviction\_updates\_trigger} sits at $80$\,GiB on our $800$\,GiB cache.
+Once update bytes cross it, \wt{} conscripts application threads into performing eviction themselves.
+
+\subsection{A working HTAP configuration}
+\label{sec:eval:dynamic:concurrent:spaced}
+
+\wt{} precludes evicting pages from a B-tree that is being checkpointed, so eviction runs only in the gaps between checkpoints.
+\wt{}'s \texttt{checkpoint=(wait=$N$)} setting is exactly that gap: \wt{} waits $N$ seconds after one checkpoint finishes before starting the next.
+$N$ therefore sets how long eviction has to drain the dirty set on each cycle, and the more it drains, the less work the next checkpoint has and the sooner it finishes.
+This interval is workload-dependent rather than a global optimum: it balances eviction time against checkpoint staleness for a given writer count and cache size.
+At $W=5$ with $N=120$\,s, checkpoints occupy $64\%$ of the wall-clock rather than the $94\%$ they occupy at the $10$\,s default.
+Update bytes then peak at $77.2$\,GiB and never reach the $80$\,GiB conscription threshold.
+
+Over $84.1$ minutes of continuous analytics, completing $129$ passes, \project{} retains $60.9\%$ of its pre-analytics throughput and stalls for $0.2\%$ of the time.
+\autoref{tab:concurrent-spaced} compares that run to the same workload at \wt{}'s default $10$\,s checkpoint generation interval, which stalls the writers for reasons described in~\autoref{sec:eval:dynamic:concurrent:mechanism}, and to LiveGraph.
+\autoref{fig:concurrent-throughput} shows the throughput traces for the \project{} and LiveGraph runs; \autoref{sec:eval:dynamic:concurrent:mechanism} plots the $10$\,s run.
+
+Two conclusions follow.
+First, the baseline for computing retention is the writer throughput before analytics starts, i.e. the unshaded part of each panel in \autoref{fig:concurrent-throughput}.
+Recall that checkpoints run throughout this experiment, so the baseline already includes their cost, and the drop in throughput is what analytics causes.
+LiveGraph never checkpoints and still loses $30\%$, so most of that drop is inherent to running analytics alongside writers rather than a cost of checkpointing.
+Second, \project{} runs faster in absolute terms at this operating point, sustaining $269$\,K\,ops/s compared to LiveGraph's $161$\,K\,ops/s before analytics and $164$\,K\,ops/s compared to $113$ during it, while LiveGraph keeps nothing on disk.
+
+\project{}'s analytics passes reuse checkpoints under this setting.
+\autoref{tab:concurrent-spaced} reports $129$ passes over the analytics window; those passes read only $15$ distinct checkpoints, so about nine passes share each one.
+A pass can therefore read a graph that is a few minutes stale.
+This freshness tradeoff is inherent to \project{}'s design.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{figure}[!tp]
+  \centering
+  \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_ckpt120_lg_full.pdf}
+  \caption{Writer throughput over time at $W=5$ for the \project{} and LiveGraph runs of \autoref{tab:concurrent-spaced}, drawn on the same axes against elapsed run time, so the panels share one clock and each run occupies the same window.
+  The unshaded region at the left of each panel is the ingest that precedes analytics, which takes LiveGraph noticeably longer than \project{}; this is why the pink regions begin at different points and differ in length.
+  The dashed green line is each run's mean throughput before analytics began and the dotted red line its mean during, so retention is the ratio of the two.
+  (a)~At a $120$\,s checkpoint interval \project{} oscillates between peaks near its pre-analytics mean and deep troughs.
+  (b)~LiveGraph oscillates in shallower, more frequent dips, steady throughout, at a lower absolute rate.}
+  \label{fig:concurrent-throughput}
+\end{figure}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{table}[t]
+  \centering
+  \setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.05}
+  \small
+  \begin{tabular}{l r r r r}
+  \toprule
+  Configuration & Window & Retention & Stalled & Passes \\
+  \midrule
+  \project{}, checkpoint every $120$\,s & 84.1\,min & 60.9\,\% & 0.2\,\% & 129 \\
+  \project{}, checkpoint every $10$\,s  & 85.8\,min & 44.9\,\% & 41.5\,\% & 40 \\
+  LiveGraph, in memory                  & 72.8\,min & 70.3\,\% & 4.0\,\% & 194 \\
+  \bottomrule
+  \end{tabular}
+  \caption{Three runs at $W=5$, each bounded by elapsed time rather than by a pass count.
+  The two \project{} rows differ only in the checkpoint interval.}
+  \label{tab:concurrent-spaced}
+\end{table}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{What each system writes to disk}
+\label{sec:eval:dynamic:concurrent:io}
+
+The comparison so far grants LiveGraph an advantage that is easy to overlook.
+It holds the graph in anonymous memory, so nothing it does reaches a disk.
+Its own persistence option is a file-backed block store, which it maps shared and leaves to the kernel to write back.
+Running LiveGraph that way puts both systems on the same device, and sampling \texttt{/proc/diskstats} throughout each run measures what each one wrote (\autoref{tab:concurrent-io}).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{table}[t]
+  \centering
+  \setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.05}
+  \small
+  \begin{tabular}{l r r r}
+  \toprule
+  Configuration & Retention & Written to device & Rate \\
+  \midrule
+  \project{}, checkpoint every $120$\,s & 61.0\,\% & 762\,GB & 174\,MB/s \\
+  LiveGraph, file-backed block store    & 65.7\,\% & 1{,}049\,GB & 240\,MB/s \\
+  LiveGraph, in memory                  & 70.3\,\% & none & none \\
+  \bottomrule
+  \end{tabular}
+  \caption{Device-level write volume at $W=5$, taken from \texttt{/proc/diskstats} every $5$\,s.
+  Both systems read almost nothing from the device, because neither runs under memory pressure.
+  The in-memory configuration writes nothing by construction.
+  Each figure covers the first $72.8$ minutes of its run, the span over which both systems were sampled, so the volumes compare directly.
+  \project{}'s retention here is measured over the analytics portion of that span rather than the whole window of \autoref{tab:concurrent-spaced}.}
+  \label{tab:concurrent-io}
+\end{table}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+LiveGraph writes more to the device than \project{} does, even though it has no checkpoints, no log, and no page reconciliation.
+It wrote $1{,}049$\,GB at $240$\,MB/s compared to \project{}'s $762$\,GB at $174$\,MB/s.
+The write granularity explains the difference.
+The kernel flushes every dirty mapped page once per expiry cycle, so a page that changes repeatedly gets written repeatedly.
+On the other hand, \wt{} reconciles each page once per checkpoint interval, independent of how many times it changed.
+LiveGraph's block file occupies $133$\,GiB on disk, so the run wrote roughly seven times the size of its own data.
+
+The log each system consumed over that window sharpens the comparison.
+In the same wall-clock time, \project{} applied about $31\%$ of the update log; LiveGraph applied only $19\%$.
+\project{} therefore wrote less to the device while processing more of the log.
+Per percent of log consumed, \project{} wrote roughly $25$\,GB and LiveGraph $56$\,GB.
+The two systems divide the window differently.
+\project{} finished building the original graph in $16.5$ minutes, where LiveGraph needed about $30$.
+\project{} spent more of the window running analytics alongside its writers.
+
+Backing LiveGraph with a file also costs it throughput.
+Its pre-analytics rate falls from $161$ to $146$\,K\,ops/s, its rate during analytics falls from $113$ to $96$, and its retention falls from $70.3$ to $65.7\%$.
+The device is not the constraint, since $240$\,MB/s is about half what this SSD sustains.
+The cost comes from the per-page work the kernel imposes: it write-protects each page after writing it back, so the next store to that page takes a fault, and it allocates file blocks on first touch.
+
+\autoref{sec:bg:persistent} argued that mmap cannot serve as a database's persistence mechanism, since the kernel chooses when dirty pages reach disk and the database cannot order its writes around that.
+A file-backed LiveGraph is storage-backed rather than recoverable: the kernel writes those pages in no particular order and flushes nothing until the mapping closes, so a crash leaves a torn file.
+It provides a weaker guarantee than a checkpoint does, and it pays more I/O for it.
 
 \subsection{A fresh checkpoint for every analytics pass stalls the writers}
 \label{sec:eval:dynamic:concurrent:forced}
+
+Reaching the $120$\,s configuration reported above took several attempts.
+This subsection and the two that follow report what did not work and why: forcing a fresh checkpoint for every pass, running at \wt{}'s default checkpoint interval, and the individual eviction and checkpoint settings we varied along the way.
 
 The obvious implementation forces a new checkpoint at the start of each analytics pass, in addition to the ones the background server is already taking.
 A pass does not need the latest view of the graph.
@@ -142,6 +255,7 @@ Those threads find nothing to evict, and they wait without a timeout.
 Writer throughput then reads exactly zero, and the longest single insert latency matches the length of the stall.
 \autoref{fig:concurrent-dirty} traces update bytes at two checkpoint intervals: \wt{}'s $10$\,s default and the $120$\,s setting of \autoref{sec:eval:dynamic:concurrent:spaced}.
 At $10$\,s, update bytes reach the $80$\,GiB threshold and stay there; at $120$\,s they never reach it.
+\autoref{fig:concurrent-ckpt10} shows what that does to the writers.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure}[!htb]
@@ -154,6 +268,16 @@ At $10$\,s, update bytes reach the $80$\,GiB threshold and stay there; at $120$\
   At the default $10$\,s checkpoint interval the gaps drain almost nothing: update bytes climb for $45$ minutes, reach the $80$\,GiB threshold, and stay on it, holding the writers at exactly the point where conscription begins.
   At a $120$\,s checkpoint interval, each fall undoes the rise before it, and update bytes peak at $77.2$\,GiB without ever reaching the $80$\,GiB threshold.}
   \label{fig:concurrent-dirty}
+\end{figure}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_ckpt10_full.pdf}
+  \caption{Writer throughput over time at $W=5$ for the \project{} run at \wt{}'s default $10$\,s checkpoint interval in \autoref{tab:concurrent-spaced}, on the same axes as \autoref{fig:concurrent-throughput}.
+  The oscillation holds for the first half-hour of the analytics window, after which the troughs flatten at exactly zero and those flat stretches lengthen.}
+  \label{fig:concurrent-ckpt10}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -198,115 +322,6 @@ Setting $N=0$, as the last row of \autoref{tab:concurrent-space} suggests, stops
 Analytics fails instead.
 WCC iterates until a full scan changes nothing, and on a graph that writers keep modifying it never reaches that point.
 It ran $2{,}379$ iterations before we stopped the writers, after which it converged in about two seconds.
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\begin{figure}[!tp]
-  \centering
-  \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_3runs_full.pdf}
-  \caption{Writer throughput over time at $W=5$ for the three runs of \autoref{tab:concurrent-spaced}, drawn on the same axes against elapsed run time, so the panels share one clock and each run occupies the same window.
-  The unshaded region at the left of each panel is the ingest that precedes analytics, which takes LiveGraph noticeably longer than \project{}; this is why the pink regions begin at different points and differ in length.
-  The dashed green line is each run's mean throughput before analytics began and the dotted red line its mean during, so retention is the ratio of the two.
-  (a)~At the default $10$\,s checkpoint interval the oscillation holds for the first half-hour of the analytics window, after which the troughs flatten at exactly zero and those flat stretches lengthen.
-  (b)~At a $120$\,s checkpoint interval \project{} oscillates between peaks near its pre-analytics mean and deep troughs.
-  (c)~LiveGraph oscillates in shallower, more frequent dips, steady throughout, at a lower absolute rate.}
-  \label{fig:concurrent-throughput}
-\end{figure}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\begin{table}[t]
-  \centering
-  \setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.05}
-  \small
-  \begin{tabular}{l r r r r}
-  \toprule
-  Configuration & Window & Retention & Stalled & Passes \\
-  \midrule
-  \project{}, checkpoint every $120$\,s & 84.1\,min & 60.9\,\% & 0.2\,\% & 129 \\
-  \project{}, checkpoint every $10$\,s  & 85.8\,min & 44.9\,\% & 41.5\,\% & 40 \\
-  LiveGraph, in memory                  & 72.8\,min & 70.3\,\% & 4.0\,\% & 194 \\
-  \bottomrule
-  \end{tabular}
-  \caption{Three runs at $W=5$, each bounded by elapsed time rather than by a pass count.
-  The two \project{} rows differ only in the checkpoint interval.}
-  \label{tab:concurrent-spaced}
-\end{table}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsection{Spacing the checkpoints keeps the writers alive}
-\label{sec:eval:dynamic:concurrent:spaced}
-
-All of this depends on one quantity: how much time eviction gets to run.
-\wt{}'s \texttt{checkpoint=(wait=$N$)} setting specifies a gap \emph{between} checkpoints; \wt{} waits $N$ seconds after one checkpoint finishes before starting the next.
-Raising $N$ therefore gives eviction exactly that many additional seconds in which to run.
-This interval is workload-dependent rather than a global optimum: it balances eviction time against checkpoint staleness for a given writer count and cache size.
-At $W=5$ with $N=120$\,s, checkpoints occupy $64\%$ of the wall-clock rather than the $94\%$ they occupy at the $10$\,s default.
-Update bytes then peak at $77.2$\,GiB and never reach the $80$\,GiB conscription threshold.
-The $10$\,s run reaches that threshold and stays on it for the rest of the window.
-
-The writers maintain their rate.
-Over $84.1$ minutes of continuous analytics, completing $129$ passes, \project{} retains $60.9\%$ of its pre-analytics throughput and stalls for $0.2\%$ of the time.
-\autoref{tab:concurrent-spaced} compares that run to the same workload at the default $10$\,s interval and to LiveGraph.
-\autoref{fig:concurrent-throughput} shows the throughput traces for all three runs.
-
-Two conclusions follow.
-First, \project{}'s baseline already includes the cost of checkpointing, since checkpoints run throughout, so the drop measures what analytics adds.
-LiveGraph never checkpoints and still loses $30\%$, so most of that drop is inherent to running analytics alongside writers rather than a cost of checkpointing.
-Second, \project{} runs faster in absolute terms at this operating point, sustaining $269$\,K\,ops/s compared to LiveGraph's $161$\,K\,ops/s before analytics and $164$\,K\,ops/s compared to $113$ during it, while LiveGraph keeps nothing on disk.
-
-Passes reuse checkpoints under this setting.
-The $129$ passes read $15$ distinct checkpoints, about nine passes to each, so a pass might read a graph that is a few minutes old.
-We therefore claim this configuration holds for the $84.1$ minutes we measured; whether it holds indefinitely is untested.
-
-\subsection{What each system writes to disk}
-\label{sec:eval:dynamic:concurrent:io}
-
-The comparison so far grants LiveGraph an advantage that is easy to overlook.
-It holds the graph in anonymous memory, so nothing it does reaches a disk.
-Its own persistence option is a file-backed block store, which it maps shared and leaves to the kernel to write back.
-Running LiveGraph that way puts both systems on the same device, and sampling \texttt{/proc/diskstats} throughout each run measures what each one wrote (\autoref{tab:concurrent-io}).
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\begin{table}[t]
-  \centering
-  \setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.05}
-  \small
-  \begin{tabular}{l r r r}
-  \toprule
-  Configuration & Retention & Written to device & Rate \\
-  \midrule
-  \project{}, checkpoint every $120$\,s & 61.0\,\% & 762\,GB & 174\,MB/s \\
-  LiveGraph, file-backed block store    & 65.7\,\% & 1{,}049\,GB & 240\,MB/s \\
-  LiveGraph, in memory                  & 70.3\,\% & none & none \\
-  \bottomrule
-  \end{tabular}
-  \caption{Device-level write volume at $W=5$, taken from \texttt{/proc/diskstats} every $5$\,s.
-  Both systems read almost nothing from the device, because neither runs under memory pressure.
-  The in-memory configuration writes nothing by construction.
-  Each figure covers the first $72.8$ minutes of its run, the span over which both systems were sampled, so the volumes compare directly.
-  \project{}'s retention here is measured over the analytics portion of that span rather than the whole window of \autoref{tab:concurrent-spaced}.}
-  \label{tab:concurrent-io}
-\end{table}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-LiveGraph writes more than \project{} does.
-The system with no checkpoints, no log, and no page reconciliation wrote $1{,}049$\,GB to the device compared to \project{}'s $762$\,GB, and sustained $240$\,MB/s compared to \project{}'s $174$\,MB/s.
-The write granularity explains the difference.
-The kernel flushes every dirty mapped page once per expiry cycle, so a page that changes repeatedly gets written repeatedly, whereas a checkpoint reconciles each page once per interval, independent of how many times it changed.
-LiveGraph's block file occupies $133$\,GiB on disk, so the run wrote roughly seven times the size of its own data.
-
-The log each system consumed over that window sharpens the comparison.
-In the same wall-clock time \project{} applied about $31\%$ of the update log against LiveGraph's $19\%$, so \project{} wrote less to the device while processing more of the log: roughly $25$\,GB per percent of log consumed, against LiveGraph's $56$\,GB.
-The two systems divide that window differently, since \project{} finished building the original graph in $16.5$ minutes where LiveGraph needed about $30$, so \project{} spent more of the window running analytics alongside its writers.
-
-Backing LiveGraph with a file also costs it throughput.
-Its pre-analytics rate falls from $161$ to $146$\,K\,ops/s, its rate during analytics falls from $113$ to $96$, and its retention falls from $70.3$ to $65.7\%$.
-The device is not the constraint, since $240$\,MB/s is about half what this SSD sustains.
-The cost comes from the per-page work the kernel imposes: it write-protects each page after writing it back, so the next store to that page takes a fault, and it allocates file blocks on first touch.
-
-One qualification matters more than the equal wall-clock these runs share.
-A file-backed LiveGraph is storage-backed rather than recoverable: the kernel writes those pages in no particular order and flushes nothing until the mapping closes, so a crash leaves a torn file.
-It provides a weaker guarantee than a checkpoint does, and it pays more I/O for it.
 
 \subsection{Takeaway}
 \label{sec:eval:dynamic:concurrent:takeaway}
