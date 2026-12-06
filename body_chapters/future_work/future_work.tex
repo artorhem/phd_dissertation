@@ -26,6 +26,11 @@ Mason~\cite{mason2025indaleko} takes this further in Indaleko, a unified persona
 Applying a similar approach to \project{} would require the model to select between AdjList and EdgeKey access paths, choose between embedded and columnar property reads, and decide on scan direction (in-neighbors vs.\ out-neighbors) based on the workload context.
 Whether an LLM-assisted approach can produce plans competitive with a conventional cost-based optimizer is an open question, but it could inform the design of a future query planner by identifying which plan choices matter most in practice.
 
+An agentic interface does not remove the need for learned optimization; the two address different problems.
+A model can infer from a schema and a question which vertices and edges a query must touch, but it has no measurement of what those accesses cost on a particular graph, cache size, and layout.
+The decisions in \autoref{sec:future:learned} depend on measurements of a running workload: the ratio of traversals to mutations per label, which property columns are read together, and how far a kernel's access pattern departs from the order in which the data is stored.
+Those are learned from executed queries, not inferred from their text.
+
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Learned Indexes and Adaptive Layout Selection}
@@ -81,8 +86,25 @@ A complication is that migration introduces a lag between the source and target 
 Writes that arrive after the migration checkpoint exist only in the source; queries against the target must merge results from both representations until the next migration cycle.
 This dual-format read problem is analogous to the stable-plus-durable view merging in log-structured systems like GraphOne~\cite{graphone2019kumar}.
 
+\subsection{Adaptive Indexing}
+\label{sec:future:learned:adaptive}
+
 Related work on adaptive data structures includes the learned index structures of Kraska et al.~\cite{kraska2018case}, SageDB~\cite{kraska2019SageDB}, and Bao~\cite{marcus2021bao} (learned query optimization for relational databases).
-Extending these ideas to graph-specific layout decisions, where the choice space includes topology format, property mode, and column group assignment, is an open area with no prior work.
+The older line is adaptive indexing, which treats each query as advice about how the data should be stored rather than as a request to be served against a fixed layout.
+Database cracking~\cite{kersten2005cracking, idreos2007cracking} reorganizes a column incrementally inside the query operators, so that an index emerges as a side effect of answering queries and no index is built in advance.
+Graph data management has its own instance of this idea: chameleon-db~\cite{aluc2014workload, aluc2015schemaless} partitions an RDF graph into clusters and refines that partitioning as queries arrive, using the containment relationships between query patterns in place of the range predicates that drive cracking.
+Extending these ideas to the layout decisions of a property-graph store, where the choice space spans topology format, property mode, and column group assignment together, remains open.
+
+Cracking reorders an array in place, inside the operator that reads it, which turns every read query into a write.
+That is inexpensive in a main-memory column store, where the array is a contiguous region the operator owns.
+\project{} holds the graph in \wt{} B-trees on disk, under snapshot isolation, with writers running concurrently (\autoref{sec:eval:dynamic:concurrent}).
+In that setting a physical reordering means rewriting pages that other transactions hold open, and the reorganization must itself be transactional, logged, and recoverable.
+The adaptive-indexing technique that suits block-oriented stores is therefore adaptive merging~\cite{graefe2010adaptivemerging}, which builds sorted partitions incrementally and merges them as queries arrive rather than reordering anything in place.
+\project{} already has two of the pieces such an approach needs: checkpoints that produce a consistent read snapshot, and a bulk loader that writes a new representation from one.
+The third, a way to swap representations without stopping the system, is the migration path proposed in \autoref{sec:future:learned:migration} and has not been built either.
+
+A second obstacle is that the choice is not confined to one structure.
+Cracking adapts a single column; a property-graph store must decide on the topology format, the property mode, and the assignment of properties to column groups, and those three decisions interact.
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
