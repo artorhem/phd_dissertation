@@ -150,7 +150,7 @@ The log costs writers $37\%$ of their throughput while it costs readers nothing 
 \textsc{none} removes both persistence mechanisms. It has no redo log, no checkpoints, and a cache large enough that the graph never approaches an eviction threshold.
 \textsc{none} is $1.67\times$ faster than the fully durable configuration.
 Yet \textsc{none} is the configuration behind the ingest and post-ingestion analytics numbers reported elsewhere in this chapter, including those where the gap relative to the in-memory comparison systems is widest.
-Thus, the ablation shows that neither the write-ahead log nor checkpointing explain the gap between \system{} performance and that of the baselines.
+Thus, the ablation shows that neither the write-ahead log nor checkpointing explain the gap between \project{} performance and that of the baselines.
 \autoref{sec:wt-ingest-overhead} examines that cost as a function of the number of inserted edges.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

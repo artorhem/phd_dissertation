@@ -69,7 +69,7 @@ This freshness tradeoff is inherent to \project{}'s design.
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_ckpt120_lg_full.pdf}
   \caption{Writer throughput as a function of run time at $W=5$ for the \project{} and LiveGraph runs of \autoref{tab:concurrent-spaced}; both graphs have identical horitonzal axes.
-  The unshaded regions at the left are the ingest that precedes analytics. Ingest is nosticeably longer for for LiveGraph, so the pink regions begin at different points.
+  The unshaded regions at the left are the ingest that precedes analytics. Ingest is noticeably longer for for LiveGraph, so the pink regions begin at different points.
   The dashed green line is each run's mean throughput before analytics began, and the dotted red line its mean during, so retention is the ratio of the two.
   (a)~At a $120$\,s checkpoint interval \project{} oscillates between peaks near its pre-analytics mean and deep troughs.
   (b)~LiveGraph oscillates in shallower, more frequent dips, steadily throughout, at a lower absolute rate.}
@@ -143,7 +143,7 @@ The two systems divide the window differently.
 \project{} spent more of the window running analytics alongside its writers.
 
 Backing LiveGraph with a file also costs it throughput.
-Its pre-analytics rate falls from $161$ to $146$\,K\,ops/s, its rate during analytics falls from $113$ to $96$, and its retention falls from $70.3$ to $65.7\%$.
+Its pre-analytics rate falls from $161$ to $146$\,K\,ops/s, its rate during analytics falls from $113$\,K\,ops/s to $96$\,K\,ops/s, and its retention falls from $70.3$ to $65.7\%$.
 The device is not the constraint, since $240$\,MB/s is about half what this SSD sustains.
 The cost comes from the per-page work the kernel imposes: it write-protects each page after writing it back, so that the next store to that page takes a fault, and it allocates file blocks on first touch.
 
@@ -184,12 +184,11 @@ The writers stall during the fourth and fifth passes, which account for $31.6\%$
   The x axes for the two graphs are identical, but the top configuration did not finish within the $1{,}500$ seconds of that axis.
   Both runs perform five analytics passes.
   The blue bands mark the $12$\,s sleep we injected before each checkpoint, which applies only when a pass reuses the rolling checkpoint; it therefore appears in the bottom panel and not the top.
-  
   The configuration that reuses the default WiredTiger checkpoint (bottom) completes all five passes by $546$ seconds.
   The configuration that forces a checkpoint before each analytics pass (top) is still in its first pass at that point and in its third where the figure ends.
   These explicit checkpoints reduce writer throughput to a mean of $290$\,K\,ops/s in the first pass and $95$\,K\,ops/s in the second, and the throughput recoveries between checkpoints are the only windows in which the writers make progress.
   With these explicit checkpoints, the analytics window consumes $3{,}367$ seconds, and its last three passes average $10.6$, $5.0$ and $5.3$\,K\,ops/s.
-  In contrast, reusing WiredTiger's default checkpoints keeps the writers near their own mean for three passes, but the fourth and fifth passes stop writers completely, so the $60.8\%$ retention is the result of averaging three passes near the writers' pre-analytics rate with two at zero.
+  In contrast, reusing WiredTiger's default checkpoints keeps the writers near their own mean for three passes, but the fourth and fifth passes stop writers completely, so the $60.8\%$ retention is the result of averaging three passes near the writers' pre-analytics rate with two at zero. 
   The two runs also start from different pre-analytics rates, which the policy cannot account for because it takes effect only once analytics begins; compare each curve to its own dashed line rather than to another panel.}
   \label{fig:concurrent-forced}
 \end{figure}
@@ -216,8 +215,8 @@ The first thing we tried was reducing the rate at which dirty data accumulates.
 Each writer thread adds to the dirty data that a checkpoint must write out and that eviction must reclaim, so cutting the count from $25$ writers to $5$ slows that accumulation.
 This approach only postpones the stalls: the first analytics pass that stalls the writers now arrives twenty-eight minutes into the analytics window rather than three.
 \autoref{fig:concurrent-collapse} shows twenty passes at the default $10$\,s checkpoint interval at each of the two writer counts.
-At $W=5$, \project{} retains $39.3\%$ of its pre-analytics throughput across a $78.6$-minute window, stalls for $48.2\%$ of it, and loses $305$ seconds to a single stall (\autoref{fig:concurrent-collapse:w5}).
-At $W=25$ it retains only $11.8\%$ of its own pre-analytics throughput over the same twenty passes, which take $54.4$ minutes at that writer count (\autoref{fig:concurrent-collapse:w25}).
+At $W=5$, \project{} retains $39.3\%$ of its pre-analytics throughput across a $78.6$-minute window, stalls for $48.2\%$ of it, losing $305$ seconds to a single stall (\autoref{fig:concurrent-collapse:w5}).
+At $W=25$, \project{} retains only $11.8\%$ of its own pre-analytics throughput over the same twenty passes, which take $54.4$ minutes at that writer count (\autoref{fig:concurrent-collapse:w25}).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure}[!htb]
@@ -239,36 +238,35 @@ At $W=25$ it retains only $11.8\%$ of its own pre-analytics throughput over the 
   \end{subfigure}
   \caption{Writer throughput across twenty analytics passes at the default $10$\,s checkpoint interval.
   The two panels share a time axis but not a throughput scale.
-  (a)~At $W=5$ the first six passes hold between $67$ and $83\%$ of the pre-analytics mean.
-  From the seventh onwards no pass exceeds $27\%$ except one at $66\%$, and in five of the last fourteen writer throughput is zero throughout.
-  The decay comes from the stalls lengthening rather than from a steady decline in rate.
-  (b)~At $W=25$ the same twenty passes end after $54.4$ minutes, and from the third pass onwards the writers work only in brief bursts between stalls of several minutes.
-  The blue bands mark the $12$\,s inter-pass checkpoint sleep of \autoref{sec:eval:dynamic:concurrent:forced}.}
+  (a)~With $W=5$, the first six passes retain between $67$ and $83\%$ of the pre-analytics throughput mean.
+  From the seventh pass onwards, throughput exceeds $27\%$ of the pre-analytics mean only once, and in five of the last fourteen passes, writer throughput drops to zero.
+  The decay is due to the stalls lengthening.
+  (b)~With $W=25$, the same twenty passes end after $54.4$ minutes, and from the third pass onwards, the writers work only in brief bursts between stalls of several minutes.
+  The blue bands mark the $12$\,s inter-pass checkpoint sleep discussed in \autoref{sec:eval:dynamic:concurrent:forced}.}
   \label{fig:concurrent-collapse}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 The $W=25$ run of \autoref{fig:concurrent-collapse:w25} shows the end state of that degradation.
-Its writers average $627$\,K\,ops/s during the first pass and $22$\,K\,ops/s during the last, $2.8\%$ of their pre-analytics rate of $795$\,K\,ops/s.
-From the ninth minute of analytics onwards the trace is a row of narrow spikes, one every five to six minutes, in which the writers briefly recover before stalling again, and the spikes shrink from about $800$ to $330$\,K\,ops/s over the run.
-Between the spikes the trace sits at zero, and over the whole window the writers are stalled for $85.7\%$ of the time.
+While its writers average $627$\,K\,ops/s during the first pass, it achieves only $22$\,K\,ops/s during the last, a depressing $2.8\%$ of its pre-analytics rate of $795$\,K\,ops/s.
+From the ninth minute of analytics onwards, the trace exhibits a row of narrow spikes, one every five to six minutes, in which the writers briefly recover before stalling again, and the spikes shrink from about $800$ to $330$\,K\,ops/s over the run.
+Between the spikes throughput sits at zero, and over the whole window, the writers are stalled for $85.7\%$ of the time.
 
-While \wt{} checkpoints a B-tree, it forbids the eviction of that tree's dirty pages.
-The rule protects correctness: evicting a dirty child after its parent has already been written would leave an inconsistent checkpoint.
-EdgeKey holds almost all of the graph in one edge table, so this rule prevents eviction almost everywhere, almost all of the time.
+During checkpoints, \wt{} disallows eviction of pages from the checkpointed B-tree.
+This is a requirement that ensures correctness; evicting a dirty child after its parent has already been written would leave an inconsistent checkpoint.
+EdgeKey stores most of the graph in one edge table, so this rule prevents nearly all eviction, almost all of the time.
 In the twenty passes at $W=5$ of \autoref{fig:concurrent-collapse:w5}, a checkpoint is running for $96.8\%$ of the analytics window.
 A checkpoint's duration depends on how much dirty data it must write, not on how large the graph is.
 Once analytics begins, the log deletes edges about as quickly as it inserts them, so the graph's size changes by less than $0.5\%$ across the analytics window.
 The checkpoints still lengthen over that window, from $222$ seconds to between $284$ and $357$, as the dirty data each one starts with climbs from $53$ to between $73$ and $86$\,GiB.
 
-Because eviction cannot run, dirty data stays high, and update bytes climb with it.
-Once they reach the $80$\,GiB \texttt{eviction\_updates\_trigger}, \wt{} conscripts the application threads into performing eviction themselves.
-Those threads find nothing to evict, and they wait without a timeout.
-The writers then complete no operations for the duration of the stall.
+Because newly dirtied pages cannot be evicted, dirty data accumulates, increasing the number of update bytes.
+Once the number of dirty bytes reaches the $80$\,GiB \texttt{eviction\_updates\_trigger}, \wt{} recruits the application threads into performing eviction.
+Those threads find nothing eligible for eviction, and they wait without a timeout, thereby completing no operations.
 \autoref{fig:concurrent-dirty} traces update bytes at two checkpoint intervals: \wt{}'s $10$\,s default and the $120$\,s setting of \autoref{sec:eval:dynamic:concurrent:spaced}.
-At the $10$\,s checkpoint interval, update bytes reach the $80$\,GiB threshold and stay there; at $120$\,s they never reach it.
-\autoref{fig:concurrent-ckpt10} plots writer throughput for the run that \autoref{tab:concurrent-spaced} lists at the $10$\,s interval.
-The stalls begin about halfway through the analytics window and lengthen from there, and they account for the $41.5\%$ of the window that the table reports as stalled.
+At the $10$\,s checkpoint interval, the number of updated bytes reach the $80$\,GiB threshold and stays there; at $120$\,s it never reaches it.
+\autoref{fig:concurrent-ckpt10} plots writer throughput for the run with $10$\,s intervals, whose statistics appear in \autoref{tab:concurrent-spaced}.
+The stalls begin about halfway through the analytics window and lengthen from there, accounting for the $41.5\%$ of the window that the table reports as stalled.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure}[!htb]
@@ -296,8 +294,8 @@ The stalls begin about halfway through the analytics window and lengthen from th
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 A pair of $W=25$ runs differing only in \texttt{eviction\_updates\_trigger}, raised from its derived $80$\,GiB to $400$\,GiB, confirms the mechanism (\autoref{tab:concurrent-trigger}).
-At $400$\,GiB the writers never stall, the application threads spend no time waiting for cache, and retention rises from $24.4$ to $92.8\%$.
-Raising this threshold defers the stall rather than removing its cause.
+With a $400$\,GiB trigger, the writers never stall, the application threads spend no time waiting for cache, and retention rises from $24.4$ to $92.8\%$.
+Raising this threshold only defers the stall.
 The checkpoint still runs for $95\%$ of the time, and for all of that time it prevents eviction of the edge table's dirty pages, so dirty data grows unchecked to $134$\,GiB instead of holding steady at ${\sim}86$\,GiB.
 At $134$\,GiB the dirty set is approaching the $160$\,GiB \texttt{eviction\_dirty\_trigger} of \autoref{tab:wt-eviction-knobs}, where the same conscription would begin again.
 
