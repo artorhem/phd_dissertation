@@ -17,12 +17,12 @@ Compilation would map declarative pattern matching and path expressions down to 
 
 The main challenge is query planning and optimization.
 Traditional graph databases maintain a catalog of statistics (label cardinalities, degree histograms, index selectivity estimates) and use these to choose join orderings and access paths.
-\project{} does not maintain such a catalog; \wt{} provides low-level statistics (table size, cache residency), but not the graph-level statistics a query planner needs.
+\project{} does not maintain such a catalog; \wt{} provides low-level statistics (table size, cache residency) but not the graph-level statistics a query planner needs.
 Building a lightweight catalog that tracks per-label vertex counts, degree distributions, and property value histograms is a prerequisite for cost-based query planning.
 
-A second question is whether a language model can bypass the need for a bespoke query language altogether.
+A second question is whether a language model can bypass the need for a query language altogether.
 Recent work on LLM-based text-to-GQL and text-to-Cypher translation~\cite{mandilara2025text2cypher, lyu2026text2graphquerybench} demonstrates that language models can generate syntactically correct graph queries from natural language.
-Mason~\cite{mason2025indaleko} takes this further in Indaleko, a unified personal index that uses natural language interfaces backed by LLMs to generate graph queries and API calls against an underlying graph store, eliminating the requirement for users to learn a graph query language at all.
+Mason~\cite{mason2025indaleko} takes this further in Indaleko, a unified personal index that uses natural language interfaces backed by LLMs to generate graph queries and API calls to an underlying graph store, eliminating the requirement for users to learn a graph query language at all.
 Applying a similar approach to \project{} would require the model to select between AdjList and EdgeKey access paths, choose between embedded and columnar property reads, and decide on scan direction (in-neighbors vs.\ out-neighbors) based on the workload context.
 Whether an LLM-assisted approach can produce plans competitive with a conventional cost-based optimizer is an open question, but it could inform the design of a future query planner by identifying which plan choices matter most in practice.
 
@@ -70,21 +70,21 @@ Learned traversal pattern models could generate such hints, reducing cache miss 
 \label{sec:future:learned:migration}
 
 Adaptive layout selection requires a mechanism for migrating data between representations without stopping the system.
-\project{} can support this because its \code{GraphBase} API abstracts over both AdjList and EdgeKey: application code that uses topology cursors does not depend on the underlying representation.
+\project{} can support this because its \code{GraphBase} API abstracts over both AdjList and EdgeKey. Application code that uses topology cursors does not depend on the underlying representation.
 
 A migration procedure tied to \wt{}'s checkpoint mechanism would work as follows.
 At checkpoint time, \wt{} writes a consistent snapshot to disk.
 A background process reads from the source representation in the checkpoint snapshot and bulk-loads the data into the target representation, using the existing bulk loader infrastructure.
 On completion, the engine swaps the active graph handle from the source representation to the target.
-New writes resume in the target representation; read queries that were in flight against the old representation drain against the snapshot.
+New writes resume in the target representation; read queries that were in flight on the old representation complete on that snapshot.
 
 The cost model for such a migration is an open question.
 The research contribution would be to identify the breakeven point: for a given read-to-write ratio, the analytics speedup from switching to AdjList must exceed the migration cost.
-Validating this cost model against LDBC SNB workloads that mix Interactive (write-heavy) and BI (analytics-heavy) phases would quantify when migration pays for itself.
+Validating this cost model on LDBC SNB workloads that mix Interactive (write-heavy) and BI (analytics-heavy) phases would quantify when migration pays for itself.
 
 A complication is that migration introduces a lag between the source and target representations.
 Writes that arrive after the migration checkpoint exist only in the source; queries against the target must merge results from both representations until the next migration cycle.
-This dual-format read problem is analogous to the stable-plus-durable view merging in log-structured systems like GraphOne~\cite{graphone2019kumar}.
+This dual-format read problem is analogous to the stable-plus-durable view merging in log-structured systems such as GraphOne~\cite{graphone2019kumar}.
 
 \subsection{Adaptive Indexing}
 \label{sec:future:learned:adaptive}

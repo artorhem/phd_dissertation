@@ -189,7 +189,7 @@ The writers stall during the fourth and fifth passes, which account for $31.6\%$
   These explicit checkpoints reduce writer throughput to a mean of $290$\,K\,ops/s in the first pass and $95$\,K\,ops/s in the second, and the throughput recoveries between checkpoints are the only windows in which the writers make progress.
   With these explicit checkpoints, the analytics window consumes $3{,}367$ seconds, and its last three passes average $10.6$, $5.0$ and $5.3$\,K\,ops/s.
   In contrast, reusing WiredTiger's default checkpoints keeps the writers near their own mean for three passes, but the fourth and fifth passes stop writers completely, so the $60.8\%$ retention is the result of averaging three passes near the writers' pre-analytics rate with two at zero. 
-  The two runs also start from different pre-analytics rates, which the policy cannot account for because it takes effect only once analytics begins; compare each curve to its own dashed line rather than to another panel.}
+  The two runs start from different pre-analytics rates; compare each curve to its own dashed line rather than to another panel.}
   \label{fig:concurrent-forced}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -296,8 +296,8 @@ The stalls begin about halfway through the analytics window and lengthen from th
 A pair of $W=25$ runs differing only in \texttt{eviction\_updates\_trigger}, raised from its derived $80$\,GiB to $400$\,GiB, confirms the mechanism (\autoref{tab:concurrent-trigger}).
 With a $400$\,GiB trigger, the writers never stall, the application threads spend no time waiting for cache, and retention rises from $24.4$ to $92.8\%$.
 Raising this threshold only defers the stall.
-The checkpoint still runs for $95\%$ of the time, and for all of that time it prevents eviction of the edge table's dirty pages, so dirty data grows unchecked to $134$\,GiB instead of holding steady at ${\sim}86$\,GiB.
-At $134$\,GiB the dirty set is approaching the $160$\,GiB \texttt{eviction\_dirty\_trigger} of \autoref{tab:wt-eviction-knobs}, where the same conscription would begin again.
+The checkpoint still runs for $95\%$ of the time, and for all of that time it prevents eviction of the edge table's dirty pages, so dirty data grows unchecked to $134$\,GiB, instead of holding steady at ${\sim}86$\,GiB.
+At $134$\,GiB, the dirtyapproaches the $160$\,GiB \texttt{eviction\_dirty\_trigger} of \autoref{tab:wt-eviction-knobs}, where the same application-thread recruitment would begin again.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]
@@ -348,9 +348,9 @@ Each row acts on a different step of the mechanism in \autoref{sec:eval:dynamic:
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-Setting $N=0$, as the last row of \autoref{tab:concurrent-space} suggests, stops the background server, so no checkpoint ever runs, nothing prevents eviction, and the writers keep running: they retain $66.7\%$ over $57$ minutes and stall for $0.7\%$ of that time.
+Setting $N=0$, as the last row of \autoref{tab:concurrent-space} suggests, stops the background server, so no checkpoint ever runs, nothing prevents eviction, and the writers keep running: they retain $66.7\%$ of their pre-analytics throughput over $57$ minutes and stall for only $0.7\%$ of that time.
 Analytics fails instead.
-WCC iterates until a full scan changes nothing, and on a graph that writers keep modifying it never reaches that point.
+WCC iterates until a full scan changes nothing, and on a graph that writers keep modifying, it never reaches that point.
 It ran $2{,}379$ iterations before we stopped the writers, after which it converged in about two seconds.
 
 \subsection{What concurrent analytics requires}
@@ -359,11 +359,11 @@ It ran $2{,}379$ iterations before we stopped the writers, after which it conver
 Concurrent analytics over a checkpoint-based storage engine is checkpoint-bound.
 The checkpoint that an analytics pass reads and the eviction that sustains the writers contend for the same B-tree; \wt{} resolves that contention in favor of the checkpoint, and the writers stall as a result.
 
-Spacing the checkpoints is what works.
-Spacing checkpoints gives eviction time in which nothing prevents it, and a low writer count keeps the dirty data small enough that eviction finishes within those gaps.
-At that operating point \project{} sustains concurrent analytics while providing a consistent, crash-recoverable checkpoint of the graph it serves, and most of what it gives up is the cost of the analytics rather than of the checkpoints: an in-memory system that never checkpoints loses $30\%$ on the same workload.
+Spacing the checkpoints resolves the contention.
+Spacing checkpoints gives eviction time to run, and a low writer count keeps the dirty data small enough that eviction finishes within those gaps.
+At that operating point, \project{} sustains concurrent analytics while providing a consistent, crash-recoverable checkpoint of the graph it serves, and most of what it gives up is the cost of the analytics rather than of the checkpoints: an in-memory system that never checkpoints loses $30\%$ on the same workload.
 
-Two changes would give eviction room to run during a checkpoint.
-Sharding the edge table confines the eviction-blocking rule to one shard, so the rest of the graph stays evictable, though the pass takes just as long.
-Parallelizing the checkpointer within a single tree shortens the pass itself; newer \wt{} releases provide it, though not the version \project{} builds on.
+Two other changes would allow eviction to run during a checkpoint.
+Sharding the edge table confines the eviction-blocking rule to one shard, so the rest of the graph can be evicted, though the pass takes just as long.
+Parallelizing the checkpointer within a single tree shortens the pass itself; newer \wt{} releases provide it, though not the version on which \project{} builds.
 Both remain future work.
