@@ -17,7 +17,7 @@ As the data volumes grow, so do the graphs these relationships form.
 Applications now routinely store and analyze graphs with billions of nodes and trillions of edges~\cite{ching2015oneTrillion,besta2020demystifying, lin2018shentu, gupta2024graphscale, zhou2025redtao}.
 
 These large graphs are now ubiquitous. More than a decade of research has investigated how to store and process them efficiently.
-Each vertex and edge in such a graph has a \emph{label} that assigns it a type (e.g., ``User,'' ``follows''), and may contain \emph{properties} modeled as key-value attributes (e.g., \texttt{name}, \texttt{age}).
+Each vertex and edge in such a graph has a \emph{label} that assigns it a type (e.g., ``User,'' ``follows'') and may contain \emph{properties} modeled as key-value attributes (e.g., \texttt{name}, \texttt{age}).
 Graphs in which the nodes have properties and the edges have labels are called Labeled Property Graphs~\cite{besta2020demystifying}.
 The labels and properties give the graph \emph{semantic meaning}, while the nodes and edges alone form the \emph{structure} of the graph.
 
@@ -55,7 +55,7 @@ Neo4j, for instance, stores all graph data on disk as ``linked lists of fixed si
 A linked-list representation is effective for connectivity queries but causes catastrophic random access overhead when running whole-graph analytics.
 
 In contrast, graph processing systems such as Pregel~\cite{malewicz2010pregel}, GraphX~\cite{gonzalez2014graphx}, PowerLyra~\cite{powerlyra2019}, GraphChi~\cite{kyrola2012graphchi}, and Ligra~\cite{shun2013ligra} deliver outstanding OLAP performance but do not provide OLTP-style query capabilities~\cite{besta2020demystifying}.
-Using them requires extracting the structural graph from the database, transforming it for ingestion, and loading it; a costly ETL pipeline.
+Using them requires extracting the structural graph from the database, transforming it for ingestion, and loading it, requiring a costly ETL pipeline.
 
 \textit{This is the central dichotomy of graph data management}: graph databases provide \emph{persistent graph storage} but are outperformed on OLAP by specialized processing systems, which need a costly ingest and preprocessing phase before analytics can begin.
 This split system design leads to a freshness mismatch between the data in the primary store, the data available for point queries in the graph database, and the data available for batch analysis in the graph processing system.
@@ -134,7 +134,7 @@ No other system we evaluate matches its breadth while providing full transaction
 \project{} reuses \wt{}'s native MVCC, ACID transactions, crash recovery, and buffer pool rather than reimplementing them.
 Our contributions lie in how the requirements of graph storage are mapped onto those primitives, and are as follows.
 \begin{itemize}
-  \item The design of \project{}, a hybrid graph database built on \wt{} that unifies OLTP and OLAP graph workloads in a single persistent store without ETL or preprocessing.
+  \item The design of \project{}, a hybrid graph database built on \wt{}, that unifies OLTP and OLAP graph workloads in a single persistent store without ETL or preprocessing.
   \item An analysis of analytics-friendly data layouts and a demonstration of how adjacency-list and CSR-like representations can be encoded as sorted key ranges in a key-value store to preserve scan locality.
   \item A typed property storage layer with embedded and columnar modes that achieves property-mutation latencies three to four orders of magnitude lower than that of Neo4j, JanusGraph, and ArangoDB.
   \item Efficient, read-only neighborhood iterators on graph snapshots, with a flexible partitioning strategy that splits work between threads by vertex count or edge count.
@@ -158,12 +158,12 @@ Our contributions lie in how the requirements of graph storage are mapped onto t
 
 The remainder of this dissertation is organized as follows.
 \autoref{sec:bg} introduces core concepts that are necessary to understand the landscape of graph data management systems. 
-We look at two graph data models that conceptualize the graph data, and the data structures can be used to represent graphs in memory and on disk.
-The chapter takes a look at some strategies that can be used for handling data that is larger than installed memory, and concludes with a brief introduction to the \wt{} storage engine and all the internal concepts that inspire the \project{} architecture and are critical to understanding performance.
+We look at two graph data models that conceptualize graph data and the data structures that can be used to represent graphs in memory and on disk.
+The chapter takes a look at some strategies that can be used for handling data that is larger than installed memory and concludes with a brief introduction to the \wt{} storage engine and all the internal concepts that inspire the \project{} architecture and are critical to understanding its performance.
 
 \autoref{chap:design_space} surveys the graph data management landscape, classifies existing systems along axes of graph model, mutability, and transaction support, and identifies the design point that \project{} occupies.
 Since \project{} can \emph{flexibly} operate under conditions that vary along these axes, it is important to analyze some exemplar systems along several points in the space.
-We particularly focus on the systems to which we compare \project{}'s performance.
+We particularly focus on the systems to which we compare \project{}'s performance in later chapters.
 
 \autoref{sec:architecture:structural} and \autoref{sec:architecture:property} present \project{}'s design in two parts.
 The first describes how two complementary structural layouts are encoded in \wt{}'s B-tree, along with the cursor abstraction and partitioning strategies that enable parallel analytics.

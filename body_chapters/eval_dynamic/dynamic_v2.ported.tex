@@ -35,7 +35,7 @@ GraphOne and LiveGraph decouple durability from their in-memory representation, 
 These designs have consequences, however.
 GraphOne enforces no transactional consistency during updates.
 It delegates duplicate checking to the caller; its snapshot mechanism is too heavyweight to invoke per-edge, and throughput collapses if used that way.
-Teseo's fat-tree segments carry optimistic latching and MVCC comparable to \project{}'s, but the underlying Adaptive Radix Trie is purpose-built for in-memory operation: compact heap-allocated nodes, with no buffer-pool management, cache accounting, or eviction logic.
+Teseo's fat-tree segments carry optimistic latching and MVCC comparable to \project{}'s, but the underlying Adaptive Radix Trie is purpose-built for in-memory operation: it has compact heap-allocated nodes, with no buffer-pool management, cache accounting, or eviction logic.
 LiveGraph has similar transactional semantics, but since it relies on mmap, the host OS can evict pages at any time, so the write ordering needed for consistency and crash recovery is difficult, if not impossible, to guarantee.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -62,7 +62,7 @@ update log,
 \section{Insertion Scalability}
 \label{sec:eval:dynamic:scalability}
 
-We insert the edges of graph500-24 while varying the number of writer threads from 1 to 72 to identify each system's optimal concurrency (\autoref{fig:dynamic-scaling}).
+We insert the edges of graph500-24 while varying the number of writer threads from 1 to 72 to identify each system's optimal degree of concurrency (\autoref{fig:dynamic-scaling}).
 \autoref{tab:scalability-peak} lists each system's single-thread and peak throughput.
 GraphOne peaks at 6.33\,M~edges/s with 40~threads but degrades beyond that point as cross-socket contention on its single ring buffer increases.
 Teseo scales the most consistently, reaching 5.12\,M~edges/s at 72~threads with no sign of saturation.
@@ -113,10 +113,10 @@ Having identified optimal thread counts, we next examine ingest and sustained up
 GraphOne and Teseo are substantially faster than \project{}, sustaining 5.6--6.6 and 4.3--5.5\,M~edges/s respectively, 3 to 5$\times$ faster than \project{} EdgeKey (1.2--1.8\,M~edges/s).
 \project{} EdgeKey is $3\times$ faster than LiveGraph (0.48\,M~edges/s).
 GraphOne issues blind writes and performs no existence checks during inserts; both GraphOne and LiveGraph use append-only paths.
-This gap in \project{}'s insertion throughput against GraphOne and Teseo is the storage-engine access-path cost defined in~\autoref{sec:eval:dynamic}.
+This gap in \project{}'s insertion throughput compared to GraphOne and Teseo is the storage-engine access-path cost defined in~\autoref{sec:eval:dynamic}.
 % EDITED: forward references reordered to match the new section order.
 % \autoref{sec:wt-ingest-overhead} attributes it per edge and separates it from the B-tree work that any transactional sorted index would perform; \autoref{sec:eval:dynamic:durability} prices the durability guarantees that none of these baselines provide at all.
-\autoref{sec:eval:dynamic:durability} first establishes the cost of the durability guarantees that none of these baselines provide at all; \autoref{sec:wt-ingest-overhead} then attributes what remains per edge and separates it from the B-tree work that any transactional sorted index would perform.
+\autoref{sec:eval:dynamic:durability} establishes the cost of the durability guarantees that none of these baselines provide at all; \autoref{sec:wt-ingest-overhead} then attributes what per-edge cost remains and separates it from the B-tree work that any transactional sorted index would perform.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure}[h!]
   \centering
@@ -136,8 +136,8 @@ Deletions create space for new insertions in an update-in-place structure such a
   \label{fig:throughput-update}
 \end{figure}
 
-GraphOne leads the insertion benchmark but collapses here to 0.05\,M~ops/s, a 114$\times$ drop.
-The root cause is deletions: GraphOne's background archiver must locate the target edge to set a tombstone, and its append-only layout has no index for this lookup; on power-law graphs the resulting linear scan stalls the archiver and back-pressures writers.
+GraphOne, which led the insertion benchmark, collapses in this insert and delete workload to 0.05\,M~ops/s, a 114$\times$ drop.
+The root cause is deletions: GraphOne's background archiver must locate the target edge to set a tombstone, and its append-only layout has no index for this lookup; on power-law graphs the resulting linear scan stalls the archiver and exerts back-pressure on writers.
 \project{} EdgeKey sustains a modest 1.07\,M~ops/s, and LiveGraph sustains 0.42\,M~ops/s.
 In LiveGraph, both edge additions and deletions are bottlenecked on finding the edge; the mutation itself is an append or a timestamp flip, respectively.
 Vertex deletions simply tombstone the vertex block: incident edges are left in place and reclaimed by background compaction.
@@ -146,7 +146,7 @@ Under the Adjacency List layout, this requires rewriting each affected neighbor'
 
 The uniform-24 dataset, which lacks high-degree hub vertices, reveals how much degree skew drives update behavior.
 GraphOne recovers to 0.87\,M~ops/s, only a 5.3$\times$ drop from its insertion rate, compared with the 114$\times$ collapse on graph500-24.
-Without power-law hubs, the archiver's linear scan terminates quickly, so it no longer back-pressures writers.
+Without power-law hubs, the archiver's linear scan terminates quickly, so it no longer exerts back-pressure on writers.
 Teseo sustains 6.0\,M~ops/s, roughly 14\% below its graph500-24 rate, likely because the more uniform key distribution triggers fewer in-place reuses of freed space.
 LiveGraph is insensitive to degree distribution, sustaining 0.41\,M~ops/s (vs.\ 0.42 on graph500-24).
 \project{} EdgeKey drops modestly to 0.95\,M~ops/s (from 1.07 on graph500-24), because each edge is an independent B-tree row, so degree skew has little effect on contention.
@@ -158,6 +158,7 @@ EdgeKey stores one B-tree row per edge; inserts are independent, carry no read-m
 Adjacency List stores one record per vertex, so every edge insert appends to the source vertex's record.
 Under power-law degree distributions, concurrent writers issue conflicting modifications to the records of high-degree vertices, producing a high rollback rate that limits peak throughput to ${\sim}$1.0\,M~edges/s at ${\sim}$48 threads, declining to ${\sim}$0.72\,M~edges/s at 72~threads.
 On the other hand, Adjacency List performs better with 72 writer threads on the uniform-24 dataset because the absence of high-degree vertices reduces conflicts.
+However, if an application needs insert throughput of multi-millions of edges per second, a purpose-built solution remains the only viable choice.
 
 \section{Post-Ingestion Analytics}
 \label{sec:eval:dynamic:analytics}
@@ -208,7 +209,7 @@ Recall that, at this point, the in-memory baselines hold the graph only as a tra
 \textbf{Cold-open cost.}
 Unlike the purely in-memory baselines, \project{} stores the graph in \wt{}.
 Immediately after ingestion, data resides as dirty pages in the \wt{} cache.
-To ensure that Graphalytics kernels run on a stable, consistent, read-only view of the graph, \project{} forces a checkpoint and opens a set of per-thread read-only handles before the first kernel runs.
+To ensure that Graphalytics kernels run on a stable, consistent, read-only view of the graph, \project{} forces a checkpoint and opens a set of per-thread, read-only handles before the first kernel runs.
 The checkpoint triggers \emph{reconciliation}, in which \wt{} walks every dirty page and reconciles its in-memory updates into the page images that constitute the queryable snapshot.
 \autoref{tab:cold-open} reports the cost: reconciliation takes 59\,s on graph500-22 and grows to roughly 26\,min on the billion-edge graph500-26; opening the read-only handles adds at most 16\,s.
 The competing systems incur no comparable cost, because they require no reconciliation step: LiveGraph's first runtime is nearly indistinguishable from its warm runtimes, and Teseo adds only a few seconds of cache warm-up.

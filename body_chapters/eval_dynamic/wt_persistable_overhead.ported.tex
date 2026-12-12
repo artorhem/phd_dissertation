@@ -4,29 +4,24 @@
 \section{Isolating the Storage-Engine Access-Path Cost}
 \label{sec:wt-ingest-overhead}
 
-\project{} uses \wt{} as its storage engine, because \wt{} provides crash recovery, transactions, and a mature concurrency model.
+
 % EDITED: the configuration is now introduced by the ablation that precedes
 % this section, so this line back-references it instead of re-explaining it.
 % When a workload does not need persistence, \project{} disables write-ahead logging (\texttt{log=(enabled=false)}), checkpoints (\texttt{checkpoint=(wait=0, log\_size=0)}), and raises all eviction thresholds to 100\% so that no eviction work occurs.
-\autoref{sec:eval:dynamic:durability} measured the cost of the two mechanisms \project{} disables when a workload does not need persistence, write-ahead logging (\texttt{log=(enabled=false)}) and checkpoints (\texttt{checkpoint=(wait=0, log\_size=0)}).
-The profile below adds no further configuration: it keeps \project{}'s eviction thresholds at $80$\% and $95$\% of an $800$\,GiB cache, and at $85$\% and $95$\% for dirty data (\autoref{tab:wt-eviction-knobs}).
-The workload never approaches these levels.
-These settings leave almost no disk I/O on the write path; ingesting graph500-24 writes $0.6$\,GiB.
 
-\emph{What CPU overhead does \wt{} still impose on the ingest path once we turn persistence off?}
+We use the same ingest-only experiment from the previous section with the \textsc{none} configuration (no logging, no checkpointing). We also retain the same $800$\,GiB cache,  eviction target and trigger thresholds of $80$\% and $95$\%, respectively, and the eviction dirty target and threshold of $85$\% and $95$\%, respectively (\autoref{tab:wt-eviction-knobs}).
+The workload never approaches these levels.
+The experiment writes only $0.6$\,GiB of data.
+Our goal is to answer the question posed earlier, ``What CPU overhead does \wt{} impose on the ingest path once we turn persistence off?''
 Answering this question establishes the performance cost of using a general-purpose transactional storage engine rather than a purpose-built in-memory index.
 
 \paragraph{Persistence components are negligible.}
 \label{sec:wt-overhead-persistence}
-We use \texttt{perf} to profile the same ingest-only experiment we report in \autoref{sec:dynamic:ingest-update-tput}: graph500-24 ingestion at 1 and 72 writers. 
-We then use DWARF\cite{dwarf5standard} to resolve each sample to its \wt{} source function.
-Profiling this experiment shows that \project{} spends 13.8\,$\mu$s of writer thread time per inserted edge at 1 writer, 3.8$\times$ Teseo's 3.6\,$\mu$s on the same workload.
-At 72 writers the per-edge cost grows to 49.7\,$\mu$s against Teseo's 13.9\,$\mu$s, a ratio of 3.6$\times$.
-Both ratios compare writer thread time, which includes the time a writer spends off CPU; at 72 writers that distinction matters, because Teseo's writers spend 48\% of their time off CPU, almost all of it in futex waits, against \project{}'s 8\%, so comparing on-CPU time alone would overstate the gap.
-With WAL and checkpoints disabled, the persistence components (reconciliation, block management, logging, and page splits) account for 46\,ns per inserted edge, under 0.5\% of writer CPU time.
-This is a different measurement from the ablation, not a restatement of it.
-\autoref{sec:eval:dynamic:durability} measures the cost of turning durability \emph{on} ($1.67\times$ on ingest throughput); the 46\,ns here is what persistence code costs while durability is \emph{off}.
-Neither quantity accounts for the gap.
+We use \texttt{perf} to profile the experiment and then use DWARF\cite{dwarf5standard} to resolve each sample to its \wt{} source function.
+Profiling shows that, at 1 thread, \project{} spends 13.8\,$\mu$s per inserted edge, 3.8$\times$ that of Teseo (3.6\,$\mu$s).
+At 72 writers the per-edge cost grows to 49.7\,$\mu$s while Teseo's grows to 13.9\,$\mu$s.
+These measurements compare end-to-end execution time, which includes the time a writer spends off CPU; at 72 writers that distinction matters, because Teseo's writers spend 48\% of their time off CPU, almost all of it in futex waits, while \project{}'s off-CPU time is only 8\%, so comparing on-CPU time alone would overstate the gap.
+With WAL and checkpoints disabled, the persistence components (reconciliation, block management, logging, and page splits) account for 46\,ns per inserted edge, less than 0.5\% of profiled time.
 % The 72-writer figures come from a single profiled run. 
 % \project{}'s throughput at that writer count varies between runs of the same binary and configuration, and across the runs we measured the gap to Teseo ranges from $3.0$ to $4.6\times$. We therefore read the 72-writer profile for the \emph{shares} it attributes and the growth factors in \autoref{tab:wt-overhead}, not as a point estimate of the gap.
 
@@ -69,8 +64,7 @@ The costs that dominate the ingest path are intrinsic to \wt{}'s B-tree access p
 \end{table}
 
 \paragraph{Tree operations.}
-B-tree descent and in-memory skip-list insertion account for 39\% of single-writer CPU time, and byte-string key comparison during descent adds another 16\%.
-Tree operations are therefore the largest single cost, at 55\%.
+B-tree traveral accounts for over half (55\%) of the insertion time. B-tree descent and in-memory skip-list insertion account for 39\% of single-writer CPU time, and byte-string key comparison during descent adds another 16\%.
 Any storage engine that maintains a sorted B-tree over variable-length keys will pay a comparable cost for descent and comparison; this is not specific to \wt{}'s persistence design.
 Key \emph{serialization}, the packing step that produces the byte-comparable encoding, accounts for only 1.3\%.
 The format conversion itself is cheap; searching with the result is not.
@@ -84,24 +78,21 @@ Cache byte counters track memory usage so eviction knows when to trigger, and th
 Hazard pointers protect pages from being evicted while a thread is reading them.
 Each page access also stamps the page with the current value of a connection-wide read generation counter.
 Ranking pages by that stamp costs the writers nothing: the eviction server walks the queue and sorts it, and here it evicts nothing (\autoref{tab:wt-eviction-counters}).
-
 A pure in-memory index eliminates all this bookkeeping.
 Teseo, for example, has no page cache, no eviction, and no hazard pointers, so it incurs no cost in this category.
-Yet this protocol runs on every \wt{} page access even when the cache stays far below every eviction threshold.
 
 At 1 writer, the protocol costs 1,047\,ns per edge (8\%).
 At 72 writers, it grows to 18,879\,ns (41\%), an 18$\times$ increase, because every insert both writes and reads the same connection-wide cache byte counters.
-One function, \texttt{\_\_wt\_cache\_page\_inmem\_incr}, accounts for 7,104 of those nanoseconds, against 59\,ns at 1 writer.
-Every insert adds atomically to as many as 7 counters that all threads share, and the EdgeKey representation stores almost the whole graph in one B-tree, so even its per-tree counters are shared.
+One function, \texttt{\_\_wt\_cache\_page\_inmem\_incr}, accounts for 7,104 of those nanoseconds, compared to 59\,ns at 1 writer.
+Every insert performs up to seven atomic adds to shared counters, and the EdgeKey representation stores almost the whole graph in one B-tree, so even its per-tree counters are shared.
 
 \wt{} creates the eviction server thread unconditionally at connection startup; no configuration can disable it.
 It runs a wake-check-sleep loop with an auto-scaling interval, finds nothing to do, and sleeps again; background threads add no measurable time to this row.
-The cost measured above comes from the per-access protocol that application threads execute, not the background thread.
 
-None of that cost is eviction work.
+None of this cost is eviction work.
 \autoref{tab:wt-eviction-counters} gives \wt{}'s eviction counters for this workload, measured in separate runs with statistics enabled.
-Ingesting graph500-24 fills $61$\,GiB of the $800$\,GiB cache, well below the $340$ and $380$\,GiB at which eviction would begin (\autoref{tab:wt-eviction-knobs}).
-At either thread count, neither the eviction server, nor its workers, nor any application thread evicts a page, and no writer ever waits for cache.
+Ingesting graph500-24 fills $61$\,GiB of the $800$\,GiB cache, well below the $340$ and $380$\,GiB thresholds at which eviction would begin (\autoref{tab:wt-eviction-knobs}).
+At either thread count, neither the eviction server, its workers, nor any application thread evicts a page, and no writer ever waits for cache.
 \wt{} force-evicts only the pages that outgrow \texttt{memory\_page\_max}, a path the cache thresholds do not govern.
 That accounts for $130$ pages at $1$ writer and $170$ at $72$ writers, all of them within the first $90$\,s, while the tree is still growing.
 Eviction work per edge holds steady across the two thread counts while the protocol costs $18\times$ more, so contention on the shared counters, not eviction, explains the growth.

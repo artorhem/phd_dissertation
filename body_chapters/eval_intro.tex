@@ -23,19 +23,19 @@ We organize the evaluation into four workload classes, each targeting a distinct
 \begin{enumerate}
   \item \textbf{Out-of-core graph analytics} (\autoref{sec:eval:ooc}).
         Does \project{} remain competitive when the graph exceeds available memory?
-        We compare against GraphChi, X-Stream, and Blaze under constrained memory budgets, measuring kernel execution time, preprocessing overhead, and I/O bandwidth utilization.
+        We compare to GraphChi, X-Stream, and Blaze under constrained memory budgets, measuring kernel execution time, preprocessing overhead, and I/O bandwidth utilization.
 
   \item \textbf{In-memory graph analytics} (\autoref{sec:eval:inmem}).
         When memory is sufficient to hold the entire graph, can \project{} match systems that exploit this assumption by building purpose-built in-memory layouts?
-        We compare against GAPBS, Galois, Ligra, and Gemini on PageRank, connected components, BFS, and betweenness centrality, measuring both kernel execution time and the preprocessing overhead that each system requires before it can run algorithms.
+        We compare to GAPBS, Galois, Ligra, and Gemini on PageRank, connected components, BFS, and betweenness centrality, measuring both kernel execution time and the preprocessing overhead that each system requires before it can run algorithms.
 
   \item \textbf{Dynamic structural graphs} (\autoref{sec:eval:dynamic}).
         Can \project{} sustain mutation throughput and deliver analytics on a live, changing graph?
-        We compare against Teseo, LiveGraph, and GraphOne on insertion scalability, mixed insert-delete workloads, and post-ingestion analytics (PageRank, BFS, weakly connected components).
+        We compare to Teseo, LiveGraph, and GraphOne on insertion scalability, mixed insert-delete workloads, and post-ingestion analytics (PageRank, BFS, weakly connected components).
 
   \item \textbf{Property graph queries} (\autoref{sec:eval:property}).
         Can \project{}'s property storage layer compete with mature graph databases on transactional queries?
-        We compare against Neo4j, ArangoDB, NeuG, AsterDB, JanusGraph, OrientDB, and PostgreSQL on individual structural and property CRUD operations, composite LDBC SNB queries, and full-graph algorithms.
+        We compare to Neo4j, ArangoDB, NeuG, AsterDB, JanusGraph, OrientDB, and PostgreSQL on individual structural and property CRUD operations, composite LDBC SNB queries, and full-graph algorithms.
 \end{enumerate}
 
 \noindent
@@ -141,7 +141,7 @@ The dynamic experiments (\autoref{sec:eval:dynamic}) use the GFE benchmarking dr
 The property graph experiments (\autoref{sec:eval:property}) use the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a Docker-based benchmark suite with Apache TinkerPop's Gremlin traversal language as a uniform query interface.
 Each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 \project{} bypasses this layer and runs benchmarks through its native C++ API; we quantify the overhead of the provider path in~\autoref{sec:eval:microbenchmarks}.
-The LDBC SNB queries are additionally compared to two embedded systems that the artifact does not cover: KùzuDB~\cite{feng2023kuzu}, a disk-based columnar graph database, and NeuG~\cite{NeuG2025Alibaba}, an mmap-based CSR system; both accept Cypher queries.
+The LDBC SNB queries are additionally compared to two embedded systems that the artifact does not cover: KùzuDB~\cite{feng2023kuzu}, a disk-based columnar graph database, and NeuG~\cite{NeuG2025Alibaba}, an mmap-based CSR system; both support Cypher queries.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]

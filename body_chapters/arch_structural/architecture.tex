@@ -54,7 +54,7 @@ To illustrate how these requirements combine in a real application, consider com
   \EndFor \\
   \Return $Scores$
   \end{algorithmic}
-  \caption{PageRank Algorithm as specified in the GAP Benchmark~\cite{beamer2015gap}: this variant allows new values to be immediately visible (Gauss--Seidel style~\cite{den2010pagerank}). The highlighted lines indicate different access patterns: \highlightP{iteration over the vertex set}, \highlightB{access to a vertex's neighborhood}, and access to \highlightM{the results vector}. For a vertex $v$, $N^+(v)$ denotes its out-neighborhood, and $N^-(v)$ its in-neighborhood.}
+  \caption{PageRank Algorithm as specified in the GAP Benchmark~\cite{beamer2015gap}: this variant allows new values to be immediately visible (Gauss--Seidel style~\cite{den2010pagerank}). The highlighted lines indicate different access patterns: \highlightP{iteration over the vertex set}, \highlightB{access to a vertex's neighborhood}, and access to \highlightM{the results vector}. For a vertex $v$, $N^+(v)$ denotes its out-neighborhood and $N^-(v)$ its in-neighborhood.}
   \label{alg:PageRankPullGS}
   \end{algorithm}
 
@@ -114,7 +114,7 @@ Concretely, the value format is:
 \[
   \texttt{[degree}^{32} \;|\; \texttt{nbr\_id}_1 \;|\; \texttt{nbr\_id}_2 \;|\; \cdots \;|\; \texttt{nbr\_id}_{d}\texttt{]}
 \]
-where subscripts denote indices, superscripts denote bit widths, $d$ is the degree (stored as a 32-bit integer), and each neighbor ID is an 8-byte big-endian blob.
+where subscripts denote indices, superscripts denote bit widths, $d$ is the degree (stored as a 32-bit integer), and each neighbor ID is an 64-bit big-endian blob.
 The table uses \texttt{value\_format=u} (raw, untyped bytes), as the \code{WT\_MODIFY} API requires.
 
 This format lets us modify adjacency lists via the \code{WT\_MODIFY} API (\autoref{sec:wt-modify}).
@@ -493,7 +493,7 @@ The natural pairings (vertex-centric on adjacency list, edge-centric on EdgeKey)
 Across both algorithms, the gap between these pairings ranges from 6$\times$ to 15$\times$.
 This is the \emph{read-path cost} of choosing EdgeKey for its mutation advantages: inserts and deletes each touch a single B-tree entry, with no packed blob to rewrite and no contention between concurrent writers.
 
-Edge-centric processing minimizes this cost by working \emph{with} EdgeKey's grain rather than against it.
+Edge-centric processing minimizes this cost by working \emph{with} EdgeKey's design rather than against it.
 Vertex-centric on EdgeKey demonstrates what happens when the computation model fights the representation: the system pays the full $O(|V| + |E|)$ cursor cost of EdgeKey \emph{and} the overhead of reconstructing packed adjacency lists that the representation avoids storing by design.
 Choosing the right computation model transforms EdgeKey from pathologically slow to a practical, if more expensive, alternative to the adjacency list.
 

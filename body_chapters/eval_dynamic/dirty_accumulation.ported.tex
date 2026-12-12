@@ -1,18 +1,15 @@
 \section{Dirty Data Accumulation and the Cost of Deferred Cleaning}
 \label{sec:eval:dynamic:dirty}
 
-Our comparisons against Teseo, LiveGraph, and GraphOne are only meaningful if \project{} is configured to behave as much like an in-memory system as its architecture permits.
-We disable the write-ahead log, disable periodic checkpointing, and size \wt{}'s cache at 800\,GiB so that the working set never approaches the eviction thresholds.
-This section examines what that configuration does to the storage engine, because the answer qualifies every ingest and update number we report: \project{} \emph{defers} the cost of persistence.
-The graph is written to disk eventually; the configuration only controls when and how burstily.
+We now examine \system{} and \wt{} manage dirty data buildup in the cache.
 
 \subsection{The knobs in play}
 \label{sec:eval:dynamic:dirty:knobs}
 
 \wt{} governs cache pressure with a set of thresholds expressed as percentages of the configured cache size.
 Two are conventional: a \emph{target}, at which background eviction threads begin working, and a \emph{trigger}, above which application threads are conscripted into performing eviction on their own behalf before their operation can proceed.
-What makes the system difficult to reason about is that these thresholds exist in three parallel families, and that two of the three are \emph{derived} rather than configured.
-\autoref{tab:wt-eviction-knobs} lists them for the two settings we compare.
+What makes the system difficult to reason about is that these thresholds exist in three parallel families, and two of the three are \emph{derived} rather than configured.
+\autoref{tab:wt-eviction-knobs} lists them for the two settings of interest.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]
@@ -49,29 +46,31 @@ A cache sized to avoid eviction also scales every threshold upward in proportion
 Raising the cache to 800\,GiB to keep the working set resident simultaneously moves the point at which cleaning begins to hundreds of gigabytes of dirty data.
 The configuration that most closely emulates an in-memory system is therefore also the configuration that permits the largest possible backlog.
 
-\textbf{The binding thresholds are never explicitly set.} The
-\texttt{updates} family (which accounts for bytes held in in-memory update structures rather than in reconciled page images) is derived as half of the corresponding \texttt{dirty} threshold.
-Under \project{}'s setting this places the background target at 340\,GiB and the application-thread trigger at 380\,GiB; under \wt{}'s defaults they fall to 20\,GiB and 80\,GiB.
-In both cases the explicitly configured \texttt{dirty} thresholds are never reached, and the derived \texttt{updates} thresholds are the ones that govern behavior.
+\textbf{The thresholds that govern behavior in our experiments are derived, not explicitly set.}
+\wt{} exposes \texttt{dirty} thresholds (\texttt{evicton\_dirty\_target} and \texttt{eviction\_dirty\_trigger} to govern eviction.
+However, with \project{}'s settings, our experiment never reaches these limits.
+The \texttt{updates} thresholds, which represent the amount of data held in in-memory update structures rather than in reconciled page images, are set to half of the corresponding \texttt{dirty} thresholds.
+Under \project{}'s setting, \wt{}'s target (\texttt{eviction\_updates\_target} is 340\,GiB and the application-thread trigger (\texttt{eviction\_updates\_trigger} is 380\,GiB.
+These are the thresholds are the ones that govern behavior.
 
-\textbf{\project{} accumulates update chains, not page images.} A page is dirty when it carries updates that no reconciliation has folded into its on-disk page image, and \wt{} counts both the image and those updates as dirty data.
+\textbf{\project{} accumulates update chains, not page images.} A page is dirty when it carries updates that no reconciliation has incorporated into its on-disk page image, and \wt{} counts both the image and those updates as dirty data.
 Under the EdgeKey layout, an edge insertion or deletion appends to a page's update chain; \wt{} never edits the image in place.
 The image is rewritten only when the page is \emph{reconciled}, which occurs only on eviction or checkpoint.
-Because we have disabled periodic checkpointing and pushed the eviction thresholds out of reach, neither occurs for a long time.
+Neither of these conditions occur for a long time by experimental design: we disabled periodic checkpointing and set the eviction thresholds high enough to mimic in-memory behavior.
 At minute~31 of the run described below, the cache held 322\,GiB in total.
 Of that, 320\,GiB sat in update structures and just 1.45\,GiB belonged to page images.
-The graph existed almost entirely as an unreconciled log of modifications layered over a nearly empty B-tree.
-This explains why the derived \texttt{updates} thresholds are the ones that bind.
-\wt{} sets them at half of their \texttt{dirty} counterparts, so they are reached first whenever update chains account for more than half of what the cache holds as dirty.
+\emph{The graph existed almost entirely as an unreconciled log of modifications layered over a nearly empty B-tree.}
+This explains why the derived \texttt{updates} thresholds are the ones that govern behavior.
+\wt{} sets them at half of their \texttt{dirty} counterparts, so they are reached first whenever update chains account for more than half of the dirty data in the cache.
 Here they account for $99\%$ of it.
 
 \subsection{Experiment}
 \label{sec:eval:dynamic:dirty:setup}
 
 We replay the full graph500-24 update log (2.6\,B operations, ${\sim}$55\% insertions and ${\sim}$45\% deletions) using \project{} EdgeKey with 72 writer threads, the configuration used in \autoref{fig:throughput-update}. 
-We disable the write-ahead log and switch off the checkpoint server \mbox{(\texttt{wait=0})}, so no checkpoint runs until the driver forces one at the end of the run.
-\wt{}'s statistics log is enabled at 5\,s intervals, which is the only difference from the runs reported earlier.
-We leave eviction at \wt{}'s default thread pool (minimum 1, maximum 8 threads).
+%We disable the write-ahead log and switch off the checkpoint server \mbox{(\texttt{wait=0})}, so no checkpoint runs until the driver forces one at the end of the run.
+\wt{}'s statistics log runs at 5\,s intervals, which is the only difference from the runs reported earlier.
+We use \wt{}'s default thread pool settings: minimum=1 and maximum=8 threads.
 
 We compare two configurations that differ \emph{only} in the four configured eviction thresholds of \autoref{tab:wt-eviction-knobs}: our own setting (blue) and \wt{}'s defaults (red).
 Because no checkpoint is running, this isolates the effect of the thresholds from any interaction with checkpointing; eviction is free to run whenever the engine asks for it.
@@ -94,25 +93,26 @@ Because no checkpoint is running, this isolates the effect of the thresholds fro
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/write_volume.pdf}
-  \caption{Disk traffic for the same two configurations: instantaneous write rate (top) and cumulative volume (bottom, log scale; the configurations differ by two orders of magnitude).
-  \project{}'s setting is idle from minute~1 to minute~30 and then performs 91\% of the run's I/O in a 15-minute eviction burst.
-  The default thresholds saturate write bandwidth at ${\sim}$1.6\,GiB/s from minute~10 onward and never stop.
-  The default-threshold run was stopped after 201~minutes having completed only 61\% of the update log; its write volume is therefore a lower bound.
-  Shaded regions mark a running checkpoint in the \project{} config.}
+  \caption{Disk traffic for the same two configurations: instantaneous write rate (top) and cumulative volume (bottom, log scale); the amount of data written differs by two orders of magnitude).
+  With \project{}'s setting, there is no I/O from minute~1 to minute~30 and then \wt{} writes 91\% of the run's I/O in a 15-minute eviction burst.
+  The default settings saturate write bandwidth at ${\sim}$1.6\,GiB/s from minute~10 onward and never stop.
+  We stopped the default-settings run after 201~minutes having completed only 61\% of the update log; its write volume is therefore a lower bound.
+  Shaded regions indicate that a checkpoint is running the \project{} configuration.}
   \label{fig:write-volume}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\autoref{fig:dirty-accumulation} shows the resident dirty set over time. 
+\autoref{fig:dirty-accumulation} shows the resident dirty set size over time. 
 The two configurations produce qualitatively different behavior.
 
 \textbf{Under \project{}'s setting, the run has three phases.} For the first
 31~minutes the dirty set grows linearly to 322\,GiB while the block manager writes almost nothing.
-The load phase forces out 155 oversized pages in its first minute, 0.61\,GiB in all; from then until minute~30 not a single page is evicted, because no threshold has been crossed.
+The load phase forces out 155 oversized pages in its first minute, 0.61\,GiB in all.
+From then until minute~30, not a single page is evicted, because no threshold has been crossed.
 For this period the engine is a pure in-memory store: the graph is held in \wt{}'s on-disk format, but none of it has been written.
 At minute~30.7 the update byte count (322\,GiB inflated by the 8\% cache overhead, or 348\,GiB effective) crosses the derived \texttt{updates\_target} of 340\,GiB, and the 8 background eviction threads begin working.
-Eviction then peaks at 9{,}392~pages/s and 327\,MiB/s, and in 15~minutes performs 91\% of all the disk writing the run will ever do.
+Eviction then peaks at 9{,}392~pages/s (327\,MiB/s), and in 15~minutes, performs 91\% of all the disk writing the run will ever do.
 The dirty set nevertheless continues to grow during this burst, to a peak of 364.3\,GiB, because the writers are still outpacing eviction.
 The forced checkpoint drains the remaining 326\,GiB only when the update stream completes (where the blue shading begins).
 Throughout, application threads are never conscripted: the application-thread eviction wait is exactly zero, and no writer evicts a page (\autoref{tab:dirty-arms}).
@@ -126,15 +126,15 @@ The derived threshold alone is sufficient to spend the overwhelming majority of 
 The cost is visible in the disk traffic (\autoref{fig:write-volume}).
 Write bandwidth saturates at ${\sim}$1.6\,GiB/s within 10~minutes and stays there: the writers are throttled to whatever the device will sustain. 
 We stopped this configuration run after 201~minutes, at which point it had completed only 61\% of the update log and written 18{,}657\,GiB.
-That is 117$\times$ what \project{}'s setting wrote for the \emph{entire} workload, or ${\sim}$191$\times$ normalized per unit of work.
+That is 117$\times$ what \project{}'s setting produced for the \emph{entire} workload, or ${\sim}$191$\times$, normalized per unit of work.
 
 \textbf{The default configuration also degrades without bound.} Measured in 10-minute windows, the cursor operation rate falls from 3{,}651\,K/s in the first 10~minutes to 431\,K/s in the second.
-This 8.5$\times$ collapse occurs exactly as the update bytes cross the 80\,GiB trigger.
-It thereafter decays monotonically to 205\,K/s by minute~130, with no sign of a floor. 
-Before update bytes reached the trigger, this configuration was in fact \emph{faster} than \project{}'s raised \texttt{dirty} thresholds (3{,}651\,K/s compared to 3{,}018\,K/s); the entire deficit is created at the threshold.
+This 8.5$\times$ collapse occurs exactly as the number of update bytes crosses the 80\,GiB trigger.
+It then decays monotonically to 205\,K/s by minute~130, with no sign of a floor. 
+Before the number of update bytes reached the trigger, this configuration was \emph{faster} than \project{}'s raised \texttt{dirty} thresholds (3{,}651\,K/s compared to 3{,}018\,K/s); the entire deficit is created at the threshold.
 We stopped the run, because successive completion estimates kept moving farther and farther into the future (147, then 255, then 325~minutes) as the cursor operation rate fell.
 
-\autoref{tab:dirty-arms} summarizes the two configurations.
+\autoref{tab:dirty-arms} summarizes key behavioral characteristics under the two configurations.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]
@@ -166,7 +166,7 @@ We stopped the run, because successive completion estimates kept moving farther 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \textbf{Takeaway.}
-The configuration we adopt to make \project{} comparable with in-memory systems postpones the cost of persistence and then incurs it in a single burst.
+The configuration we adopt to make \project{} comparable to in-memory systems postpones the cost of persistence and then incurs it in a single burst.
 For 31~minutes the engine performs no I/O at all, and the reported throughput of 1.01\,M~ops/s is, in that window, an in-memory number.
 That number is obtained by allowing 364\,GiB of unreconciled updates to accumulate (46\% of the configured cache), all of which must subsequently be reconciled and written.
 \wt{}'s own defaults hold the dirty set to a quarter of that size but spend 88\% of writer thread-time on cache eviction and write two orders of magnitude more data.

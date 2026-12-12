@@ -6,7 +6,7 @@
 \section{\wt{} Basics}
 \label{sec:wiredtiger-basics}
 
-\wt{} is a high-performance, transactional storage engine that serves as the default storage engine for MongoDB.  
+\wt{}~\cite{WiredTigerDocumentation} is a high-performance, transactional storage engine that serves as the default storage engine for MongoDB.  
 It provides B-tree-based storage with multi-version concurrency control (MVCC), write-ahead logging, compression, and encryption.
 This section introduces the \wt{} concepts that are most relevant to understanding the performance characteristics of \project{}.
 
@@ -108,7 +108,7 @@ In addition to application threads, \wt{} manages several internal background th
 
 Concurrent access to in-memory page structures is predominantly
 \emph{lock-free}.
-\wt{} uses \textbf{hazard pointers} to protect pages from eviction while a thread is reading them: before accessing a page, a thread publishes a hazard pointer to it; the eviction server checks for outstanding hazard pointers before evicting any page.
+\wt{} uses \textbf{hazard pointers}~\cite{michael2004hazard} to protect pages from eviction while a thread is reading them: before accessing a page, a thread publishes a hazard pointer to it; the eviction server checks for outstanding hazard pointers before evicting any page.
 This avoids the overhead of reader--writer locks on the critical path of page access and is essential for scaling to many concurrent readers.
 
 %% -------------------------------------------------------------------
@@ -280,7 +280,7 @@ If the complete value is not in the update chain at all, \wt{} must read it from
 Reads are therefore slower when modify updates are present, and the cost grows
 with the number of stacked modify entries that must be replayed.
 
-During \textbf{reconciliation}, \wt{} resolves the modify chain: it
+During \textbf{reconciliation} (described in the next section), \wt{} resolves the modify chain: it
 reconstructs the full value by applying all visible modifies to the base value,
 and writes the resulting complete value to the on-disk page.
 After reconciliation, subsequent reads of the reconciled value no longer pay the
@@ -302,7 +302,7 @@ The reconciliation process proceeds as follows:
 \begin{enumerate}
   \item \textbf{Visibility resolution.}  For each key on the page, \wt{}
     walks the update chain and selects the \emph{latest committed value} that
-    is globally visible, i.e.\ committed and older than any running
+    is globally visible, i.e., committed and older than any running
     transaction or the oldest active timestamp.
 
   \item \textbf{History store offloading.}  Older committed values that are

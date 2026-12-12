@@ -86,7 +86,7 @@ Iterating the neighborhood of a Post vertex requires a random lookup into the Pe
 \end{figure}
 
 \paragraph{Alternative 2: Embedding a type attribute.}
-To avoid maintaining multiple representations, a second option stores all vertices in a single graph and adds a ``source-type/destination-type'' attribute to each edge (or, equivalently, a ``type'' column in the edge table).
+To avoid maintaining multiple representations, a second option stores all vertices in a single table and adds a ``source-type/destination-type'' attribute to each edge (or, equivalently, a ``type'' column in the edge table).
 This eliminates cross-table joins, but filtering a vertex's neighborhood by destination type now requires scanning the entire neighborhood and checking the type attribute on each entry, because edges of different types are interleaved in the B-tree.
 The scan is no longer sequential with respect to a single edge type.
 \autoref{fig:label:embed-type} shows how both the EdgeKey and Adjacency List representations suffer from non-sequential access when the type attribute is embedded.
@@ -235,7 +235,7 @@ Contrast \autoref{fig:schema:property:embedded} with \autoref{fig:schema:propert
 \end{figure}
 
 \paragraph{Multi-valued attributes.}
-Multi-valued attributes (e.g., a Person's set of email addresses) cannot be stored in typed columns because the number of values per vertex varies.
+Multi-valued attributes (e.g., a Person's set of email addresses) cannot be stored in typed columns because, the number of values per vertex varies.
 \project{} stores them in secondary tables keyed by \texttt{(vertex\_id, index)}, one value per row, and retrieves them with a prefix range scan on the vertex ID.
 
 \paragraph{\project{} compared to other columnar graph databases.}
@@ -244,7 +244,7 @@ KùzuDB~\cite{feng2023kuzu} is also a disk-based columnar store; it differs from
 KùzuDB keeps all columns in a single data file, allocating contiguous page ranges per column so that a scan reads only the requested columns, where \project{} places each column group in a separate \wt{} B-tree file so that a scan touches only that file's pages.
 KùzuDB manages its own buffer pool in anonymous memory, reading with \texttt{pread()} and evicting with \texttt{MADV\_DONTNEED}, which decouples it from the OS page cache; \wt{} maintains its own cache backed by the OS page cache.
 \wt{} provides MVCC, WAL-ordered crash recovery, and named checkpoints, while KùzuDB enforces single-writer serialization through shadow paging with stop-the-world checkpoints.
-Per-column files permit independent compaction, I/O scheduling, and cache hinting per column group; we do not claim an out-of-core advantage from the layout itself.
+Per-column files permit independent compaction, I/O scheduling, and cache hinting per column group, however we do not claim an out-of-core advantage from the layout itself.
 GraphflowDB~\cite{graphflowdb2021Gupta} achieves columnar access but operates entirely in memory.
 TuGraph~\cite{linBuildingHighPerformanceGraph2024} is disk-based but packs all properties into a single blob with no per-column isolation; it is built on LMDB, retains LMDB's single-writer limitation, and repacks entire adjacency values on edge inserts.
 

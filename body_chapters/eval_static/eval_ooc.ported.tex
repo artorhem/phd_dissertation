@@ -33,7 +33,7 @@ On synthetic Kronecker graphs, where over half of all vertices are isolated, Bla
 On connected components, Blaze is 9\% to 46\% faster than \project{} on all graphs except Twitter, where they are tied.
 For PageRank, Blaze is 31\% to 37\% faster on synthetic Graph500 datasets, but \project{} outperforms Blaze on real-world graphs: 9\% on Twitter, 17\% on uk-2007, and 65\% on com-friendster.
 If we include the time to build each system's on-disk layout, \project{} is 1.3$\times$ to 6.5$\times$ faster than any other system.
-\project{}'s preprocessing cost is negligible (opening a read-only cursor on the latest checkpoint and partitioning work across threads) because it operates directly on its persistent representation rather than building a single-purpose on-disk layout from an edge list (\autoref{design:static_structural}).
+\project{}'s preprocessing cost is negligible (opening a read-only cursor on the latest checkpoint and partitioning work across threads), because it operates directly on its persistent representation rather than building a single-purpose on-disk layout from an edge list (\autoref{design:static_structural}).
 
 \begin{figure}[h]
   \centering

@@ -40,9 +40,9 @@ We measure the combined runtime to execute \mbox{graphalytics} kernels (solid ba
 \project{} outperforms both Galois and Ligra on every dimension: faster algorithmic runtime, faster preprocessing, and lower memory consumption.
 Ligra consistently consumes memory that is $\approx$3$\times$ the graph size, so the Linux OOM killer terminates it on graph500-30.
 The comparison with GapBS and Gemini is more nuanced.
-Both outperform \project{} on kernel runtime alone. However, when even a single ingest time for the four kernels is included, \project{} is faster, and ingest is the normal operating mode for these systems.
+Both outperform \project{} on kernel runtime alone. However, when even a single ingest time for the four kernels is included, \project{} is faster, and ingest is the normal operating mode for these systems, even if they run only a single kernel (while we are amortizing the ingest across four kernels).
 Gemini uses the least memory of all systems on every graph.
 GapBS is also relatively memory efficient consuming less memory than \project{} on five of the six graphs.
 
 \paragraph{Takeaway:} \project{} avoids costly ETL thanks to its ability to run directly on its persistent representation.
-This benefit comes at slightly increased memory consumption relative to the lightest competitors and decreased performance if the other systems are able to retain an in-memory representation between analytics runs.
+This benefit comes at increased memory consumption relative to the lightest competitors and decreased performance if the other systems are able to retain an in-memory representation between analytics runs.
