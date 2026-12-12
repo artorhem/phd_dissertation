@@ -82,7 +82,7 @@ A direct-SQL decomposition analogous to \autoref{tab:crud-overhead} would isolat
 
 \textbf{Property mutations.}
 \autoref{fig:property-crud} reports eight property CRUD operations across two datasets.
-On the LDBC dataset, \project{} completes a vertex property update in ${\sim}$10\,$\mu$s, against 47\,ms for Neo4j, 24\,ms for ArangoDB, and 106\,ms for JanusGraph.
+On the LDBC dataset, \project{} completes a vertex property update in ${\sim}$10\,$\mu$s, compared to 47\,ms for Neo4j, 24\,ms for ArangoDB, and 106\,ms for JanusGraph.
 These gaps of three to four orders of magnitude measure the artifact's TinkerPop path rather than the baselines' storage engines.
 The decomposition that follows separates the two.
 
@@ -92,7 +92,7 @@ The structural harness amortizes these costs across a single container of 100{,}
 
 AsterDB completes property mutations in 40--110\,$\mu$s, but its Gremlin bridge writes properties to TinkerGraph's in-memory map, so they never reach its RocksDB backend.
 \project{} issues a single \wt{} cursor write with an implicit commit, positioning by key and writing the property value into the B-tree; it persists at checkpoint, so neither system pays a per-operation fsync here.
-AsterDB's figures therefore isolate the TinkerPop provider path in a warm JVM with the storage term removed, and bound provider overhead at $4$--$10\times$ the cost of a \project{} mutation that carries full B-tree and transaction work.
+AsterDB's figures therefore isolate the TinkerPop provider path in a warm JVM with the storage term removed and bound provider overhead at $4$--$10\times$ the cost of a \project{} mutation that carries full B-tree and transaction work.
 
 Among the baseline systems, OrientDB is consistently fastest on mutations (8--18\,ms), suggesting a lightweight provider implementation.
 JanusGraph is slowest (21--207\,ms): it carries request serialization to its Gremlin Server process on top of a layered architecture (TinkerPop provider, JanusGraph core, pluggable storage backend) that compounds on fine-grained mutations.
@@ -112,10 +112,12 @@ ArangoDB's single-shot native latency (1.5--1.8\,ms) falls below Neo4j's (2.3--3
 Batched vertex operations are comparable across the two systems (${\sim}$0.02\,ms/op), while ArangoDB's batched edge operations cost $3$--$4\times$ more (0.14 vs.\ 0.04\,ms/op), reflecting its document-oriented edge storage.
 
 For OrientDB and PostgreSQL, the benchmark artifact does not expose a native-API path, so we cannot perform the same decomposition; JanusGraph's native API is TinkerPop itself, leaving no layer to remove.
+
 The decomposition establishes the engine-level comparison for both systems: under batched native queries, \project{} is $2.5$--$5\times$ faster than Neo4j, and $2$--$3\times$ faster than ArangoDB on vertex properties and $11$--$16\times$ on edge properties.
-Subsequent claims about engine-level performance rest on this comparison.
+Subsequent claims about engine-level performance use this comparison.
 \autoref{fig:property-crud} reports the artifact's single-operation-per-container path, so its baseline figures represent an upper bound on each system's engine-level gap rather than a direct measurement of it.
-\autoref{tab:structural-ops} is measured on the warm path and needs no such correction, though its baseline measurements commit every 10{,}000 operations against a per-operation transaction for \project{}, understating \project{}'s advantage.
+\autoref{tab:structural-ops} presents performance of pre-warmed systems.
+It is overly conservative with respect to \project{} as it represents batched operations (commits every 10{,}000 operations) while numbers for \project{} represent commits on every individual update.
 Both subsequent experiments measure the baselines on a native path.
 The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and ArangoDB through their native query languages with per-request overhead amortized by batching, and the graph algorithm comparison (\autoref{sec:eval:property-graphalytics}) quantifies the TinkerPop overhead and reports the residual gap.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -146,7 +148,7 @@ The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and Ar
     \bottomrule
   \end{tabular*}
   \caption{CRUD overhead decomposition on LDBC for Neo4j and ArangoDB.
-    TP = the artifact's TinkerPop measurement, one operation per fresh container, and so inclusive of cold-start costs; Native = single-shot native query (Cypher, AQL) against a warm server; Batch/op = 1{,}000-op batch, per-operation; FG = \project{} Adjacency~List.
+    TP = the artifact's TinkerPop measurement, one operation per fresh container, so it includes both cold-start and query processing costs; Native = single-shot native query (Cypher, AQL) on a warm server; Batch/op = per-operation cost computed from a batch of 1{,}000 operations; FG = \project{} Adjacency~List.
     The TP, Native, and Engine columns show each layer's share of the total gap (TP $-$ FG) as a percentage.}
   \label{tab:crud-overhead}
 \end{table}
@@ -156,7 +158,7 @@ The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and Ar
   \centering
   \includegraphics[width=0.85\columnwidth]{property/property_crud.pdf}
   \caption{Property CRUD latency (ms, log scale) on LDBC and Freebase.
-    Baseline measurements run one operation per fresh container and so include cold-start costs that the harness never amortizes; AsterDB's property writes go to an in-memory map and never reach its storage engine.
+    Baseline measurements run one operation per fresh container, and so the include cold-start costs that the harness never amortizes; AsterDB's property writes go to an in-memory map and never reach its storage engine.
     \autoref{tab:crud-overhead} separates these costs from engine performance.
     Property search narrows the gap as scan work outweighs overhead.}
   \label{fig:property-crud}
