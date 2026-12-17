@@ -258,22 +258,21 @@ The \code{GraphBase} interface has four categories of operations, summarized in~
 Analytics algorithms parallelize over the vertex set, so \texttt{GraphEngine} uses a read-only checkpoint and divides the vertex ID space into disjoint key ranges, one per thread.
 Each thread then processes its own vertices and their neighborhoods without synchronizing on the structural data.
 
-\project{} provides three partitioning strategies, each with different cost and load-balance characteristics:
+\project{} provides three partitioning strategies, each with different load-balance characteristics:
 \begin{itemize}
-  \item \code{NODE\_COUNT}: Divides the vertex set into equal-sized partitions by node count. Computing the partition boundaries costs $O(1)$ (evenly spaced ID ranges), but degree skew causes load imbalance: a partition containing a few high-degree vertices does far more work than one with only low-degree vertices.
+  \item \code{NODE\_COUNT}: Divides the vertex set into equal-sized partitions by node count. Computing the partition boundaries requires a scan of the node table ($O(|V|)$), because vertex IDs are not contiguous. Degree skew causes load imbalance: a partition containing a few high-degree vertices does far more work than one with only low-degree vertices.
 
-  \item \code{EDGE\_AWARE} (default): Partitions by accumulated out-degree so that each partition contains roughly the same number of edges, balancing work for degree-skewed graphs. Computing the partition boundaries requires a scan of degree counts ($O(|V|)$) to compute prefix sums, but the resulting partitions distribute edge-processing work evenly.
+  \item \code{NODE\_COUNT\_FINE}: A finer-grained variant that creates \texttt{num\_threads} $\times$ \texttt{partition\_scale} partitions.  Computing the partition boundaries costs the same $O(|V|)$ scan as \code{NODE\_COUNT}, but the finer granularity enables dynamic schedulers to rebalance load at run time.
 
-  \item \code{NODE\_COUNT\_FINE}: A finer-grained variant that creates \texttt{num\_threads} $\times$ \texttt{partition\_scale} partitions.  Computing the partition boundaries costs the same $O(1)$ as \code{NODE\_COUNT}, but the finer granularity enables work-stealing schedulers to rebalance load dynamically.
+  \item \code{EDGE\_AWARE} (default): Partitions by accumulated out-degree so that each partition contains roughly the same number of edges, balancing work for degree-skewed graphs. Computing the partition boundaries uses the same $O(|V|)$ scan, reading each vertex's out-degree to compute prefix sums, and the resulting partitions distribute edge-processing work evenly. Like \code{NODE\_COUNT\_FINE}, it accepts a \texttt{partition\_scale} factor that creates more partitions than threads for dynamic scheduling.
 \end{itemize}
 
-For even finer granularity, \code{get\_work\_chunks(chunk\_size)} returns a vector of small, fixed-size key ranges suitable for task-queue-based parallelism (e.g., Cilk~\cite{openCILK}, TBB~\cite{IntelTBB}).
+For even finer granularity, an algorithm can also call \code{get\_work\_chunks(chunk\_size)}, a \code{GraphEngine} method rather than a partitioning strategy, which returns a vector of small, fixed-size key ranges suitable for task-queue-based parallelism (e.g., Cilk~\cite{openCILK}, TBB~\cite{IntelTBB}).
 
 The choice of strategy depends on the algorithm.
-\ac{BFS} uses \code{get\_work\_chunks}, because direction-optimizing traversal produces irregular, data-dependent load that benefits from dynamic task-queue scheduling.
 PageRank and \ac{WCC} use \code{EDGE\_AWARE}, because their per-vertex work is proportional to edge count and is uniform across iterations, making static edge-balanced partitioning effective.
 
-\autoref{tab:partitioning} illustrates the effect of partitioning strategy on PageRank execution time on the twitter-2010 graph~\cite{twitter2010} (41.65\,M vertices, 1.47\,B edges, 28 threads, 10 iterations).
+\autoref{tab:partitioning} illustrates the effect of partitioning strategy on PageRank execution time on the twitter graph~\cite{icwsm10cha} (52.58\,M vertices, 1.96\,B edges, 28 threads, 10 iterations).
 
 % \begin{table}[ht]
 % \centering
@@ -290,7 +289,7 @@ PageRank and \ac{WCC} use \code{EDGE\_AWARE}, because their per-vertex work is p
 %   & Edge-centric   &   326\,s &   445\,s \\
 % \bottomrule
 % \end{tabular}
-% \caption{PageRank execution time under \code{NODE\_COUNT} vs.\ \code{EDGE\_AWARE} partitioning on twitter-2010. Vertex-centric on the adjacency list benefits most, producing a 2.7$\times$ speedup by using edge-balanced partitions.}
+% \caption{PageRank execution time under \code{NODE\_COUNT} vs.\ \code{EDGE\_AWARE} partitioning on twitter. Vertex-centric on the adjacency list benefits most, producing a 2.7$\times$ speedup by using edge-balanced partitions.}
 % \label{tab:partitioning}
 % \end{table}
 \begin{table}[ht]
@@ -299,7 +298,7 @@ PageRank and \ac{WCC} use \code{EDGE\_AWARE}, because their per-vertex work is p
 \toprule
 & & & \textbf{\code{NODE\_COUNT}} & \textbf{\code{EDGE\_AWARE}} & \textbf{Speedup} \\ & & & & & $t_{\text{NC}} / t_{\text{EA}}$ \\
 \midrule
-\multirow{4}{*}{twitter-2010}
+\multirow{4}{*}{twitter}
   & \multirow{2}{*}{Adjacency list}
     & Vertex-centric &  80.0\,s &  \textbf{29.4\,s} & $2.72\times$ \\
   & & Edge-centric   &  97.8\,s &  \textbf{85.5\,s} & $1.14\times$ \\
@@ -321,7 +320,7 @@ PageRank and \ac{WCC} use \code{EDGE\_AWARE}, because their per-vertex work is p
 \caption[PageRank execution time under node-count vs.\ edge-aware partitioning]{PageRank execution time under \code{NODE\_COUNT} vs.\ \code{EDGE\_AWARE}
 partitioning.  Speedup is the ratio $t_{\text{NC}} / t_{\text{EA}}$; values
 ${>}\,1$ indicate \code{EDGE\_AWARE} is faster.  Bold marks the faster
-strategy in each row.  On twitter-2010,
+strategy in each row.  On twitter,
 edge-aware partitioning yields a $2.7\times$ speedup for vertex-centric
 adjacency-list traversal.  On soc-LiveJournal, node-count partitioning is
 slightly faster across all configurations.}
@@ -329,7 +328,7 @@ slightly faster across all configurations.}
 \end{table}
 
 Vertex-centric processing on the adjacency list benefits most from \code{EDGE\_AWARE} partitioning (80\,s~$\to$~29\,s, a 2.7$\times$ speedup).
-Under \code{NODE\_COUNT}, each thread receives the same number of vertex IDs, but twitter-2010's power-law degree distribution concentrates most edges in a few partitions.
+Under \code{NODE\_COUNT}, each thread receives the same number of vertex IDs, but twitter's power-law degree distribution concentrates most edges in a few partitions.
 The thread assigned to the highest-degree vertices processes orders of magnitude more edges than its peers, and all other threads idle at the iteration barrier.
 \code{EDGE\_AWARE} eliminates this straggler effect by balancing edge counts across partitions.
 
@@ -337,7 +336,7 @@ Edge-centric configurations show modest or no improvement because edge partition
 
 On soc-LiveJournal (4.84\,M vertices, 68.99\,M edges), \code{EDGE\_AWARE} slightly hurts performance across all configurations: the graph's more uniform degree distribution means the $O(|V|)$ partition-computation cost outweighs any load-balancing benefit.
 The degree distributions in \autoref{fig:degree_dist} illustrate why.
-In twitter-2010 (\autoref{fig:degree_dist_twitter}), just 0.69\% of vertices have out-degree greater than 1\,000, yet those vertices account for 36.2\% of all edges (max out-degree ${\approx}$780\,K, median 8); under \code{NODE\_COUNT}, this skew concentrates a disproportionate workload on a few threads.
+In twitter (\autoref{fig:degree_dist_twitter}), just 0.69\% of vertices have out-degree greater than 1\,000, yet those vertices account for 36.2\% of all edges (max out-degree ${\approx}$780\,K, median 8); under \code{NODE\_COUNT}, this skew concentrates a disproportionate workload on a few threads.
 In soc-LiveJournal (\autoref{fig:degree_dist_lj}), only 0.001\% of vertices exceed out-degree 1\,000, contributing just 0.2\% of edges (max out-degree ${\approx}$20\,K, median 5), so load imbalance is negligible and edge-aware partitioning has nothing to fix.
 This confirms that edge-aware partitioning is most valuable on graphs with high degree skew, where load imbalance is most severe.
 
@@ -346,7 +345,7 @@ This confirms that edge-aware partitioning is most valuable on graphs with high 
     \begin{subfigure}[b]{0.48\textwidth}
         \centering
         \includegraphics[width=\textwidth]{fig/background/degree_distribution_twitter.pdf}
-        \caption{twitter-2010}
+        \caption{twitter}
         \label{fig:degree_dist_twitter}
     \end{subfigure}
     \hfill
@@ -356,7 +355,7 @@ This confirms that edge-aware partitioning is most valuable on graphs with high 
         \caption{soc-LiveJournal}
         \label{fig:degree_dist_lj}
     \end{subfigure}
-    \caption{Degree distributions for the two benchmark graphs. twitter-2010 exhibits pronounced power-law skew: 0.69\% of vertices own 36.2\% of all edges, making node-count partitioning highly imbalanced. soc-LiveJournal has a narrower degree range with negligible skew, so the overhead of edge-aware partitioning outweighs any load-balancing benefit.}
+    \caption{Degree distributions for the two benchmark graphs. twitter exhibits pronounced power-law skew: 0.69\% of vertices own 36.2\% of all edges, making node-count partitioning highly imbalanced. soc-LiveJournal has a narrower degree range with negligible skew, so the overhead of edge-aware partitioning outweighs any load-balancing benefit.}
     \label{fig:degree_dist}
 \end{figure}
 
@@ -384,7 +383,7 @@ Each thread creates its cursors from \code{GraphBase}, scoped to a partition ran
 In~\autoref{design:rep_comp_pairing}, we explained that each structural representation naturally pairs with a computation model: vertex-centric processing consumes the adjacency list's packed blobs efficiently, while edge-centric processing streams EdgeKey's per-edge entries without reconstruction overhead.
 This section validates that claim with two algorithms (PageRank and \ac{WCC}) that isolate the interaction between representation and computation model on the read path.
 
-We run each algorithm in all four combinations of \{vertex-centric, edge-centric\} $\times$ \{adjacency list, EdgeKey\} on two directed graphs: soc-LiveJournal~\cite{socLiveJournal} (4.84\,M vertices, 68.99\,M edges) and twitter-2010~\cite{twitter2010} (41.65\,M vertices, 1.47\,B edges).
+We run each algorithm in all four combinations of \{vertex-centric, edge-centric\} $\times$ \{adjacency list, EdgeKey\} on two directed graphs: soc-LiveJournal~\cite{socLiveJournal} (4.84\,M vertices, 68.99\,M edges) and twitter~\cite{icwsm10cha} (52.58\,M vertices, 1.96\,B edges).
 All runs use 28 threads with \code{EDGE\_AWARE} partitioning, which \autoref{tab:partitioning} showed is critical for vertex-centric PageRank on skewed graphs; for connected components and for soc-LiveJournal the choice has little effect.
 
 \paragraph{PageRank.}
@@ -396,47 +395,8 @@ Both run 10 iterations.
 The vertex-centric implementation uses the Shiloach--Vishkin algorithm~\cite{shiloach1982logn}: each thread iterates its partition via \code{OutCursor}, and for each edge, hooks the higher-label endpoint to the lower one, followed by a path-compression pass.
 The edge-centric implementation uses label propagation with atomic \texttt{write\_min}: each thread streams edges via \code{EdgeCursor} and propagates the minimum component label along each edge, followed by path compression.
 Both iterate until convergence.
-We report the wall-clock times for both algorithms on both datasets in \autoref{tab:ec_vc_time}.
-We use \wt{} statistics to report the underlying \wt{} B-tree cursor counts for both algorithms in \autoref{tab:ec_vc_cursors}.
+We report the wall-clock times and the underlying \wt{} B-tree cursor counts, collected from \wt{} statistics, for both algorithms on both datasets in \autoref{tab:ec_vc_cursors}.
 A finer-grained breakdown that isolates cursor traversal, deserialization, and compute within a single PageRank iteration appears in~\autoref{sec:eval:pr_breakdown}.
-
-\begin{table}[ht]
-\centering
-\begin{tabular}{lllrr}
-\toprule
-\textbf{Dataset} & \textbf{Algorithm} & & \textbf{Adjacency List} & \textbf{EdgeKey} \\
-\midrule
-\multirow{4}{*}{twitter-2010}
-  & \multirow{2}{*}{PageRank}
-    & Vertex-centric &    29.4\,s & 4{,}206.0\,s \\
-  & & Edge-centric   &    85.5\,s &   445.0\,s \\
-  \cmidrule(l){2-5}
-  & \multirow{2}{*}{\ac{WCC}}
-    & Vertex-centric &    17.0\,s &   315.0\,s \\
-  & & Edge-centric   &    18.3\,s &   179.0\,s \\
-\midrule
-\multirow{4}{*}{soc-LiveJournal}
-  & \multirow{2}{*}{PageRank}
-    & Vertex-centric &     1.8\,s &    98.4\,s \\
-  & & Edge-centric   &     3.2\,s &    11.1\,s \\
-  \cmidrule(l){2-5}
-  & \multirow{2}{*}{\ac{WCC}}
-    & Vertex-centric &     0.5\,s &     4.9\,s \\
-  & & Edge-centric   &     1.1\,s &     6.0\,s \\
-\bottomrule
-\end{tabular}
-\caption{Execution time for PageRank (10 iterations) and connected components (\ac{WCC}, convergence to fixed point), both with 28 threads. The vertex-centric Shiloach--Vishkin algorithm converges in 3 iterations; the edge-centric label propagation variant converges in 5.}
-\label{tab:ec_vc_time}
-\end{table}
-
-
-\subsection{Analysis}
-
-\paragraph{Adjacency list: cursor cost amortized across neighbors.}
-On the adjacency list, a single \texttt{cursor->next()} call advances to the next vertex's packed blob, and the algorithm reads all~$d$ neighbors via array indexing within the deserialized buffer.
-A full graph scan therefore requires $O(|V|)$ cursor calls regardless of the number of edges.
-Both computation models confirm this: on soc-LiveJournal, vertex-centric and edge-centric PageRank perform 52.6\,M and 55.8\,M cursor~next calls respectively, consistent with $4.84\text{M} \times 10\text{ iterations}$.
-On twitter-2010, the counts are 574\,M and 570\,M; again proportional to~$|V|$, not~$|E|$.
 
 \begin{table}[ht]
 \centering
@@ -447,7 +407,7 @@ On twitter-2010, the counts are 574\,M and 570\,M; again proportional to~$|V|$, 
 \cmidrule(lr){4-6} \cmidrule(lr){7-9}
 \textbf{Dataset} & & & {Time (s)} & {\code{next()}} & {\code{seek()}} & {Time (s)} & {\code{next()}} & {\code{seek()}} \\
 \midrule
-\multirow{4}{*}{soc-LiveJournal}
+\multirow{4}{*}{\begin{tabular}[c]{@{}l@{}}soc-LiveJournal\\[-0.3ex]{\scriptsize 4.84\,M\,V, 68.99\,M\,E}\end{tabular}}
   & \multirow{2}{*}{PR}
     & VC &     1.8 &     53\,M &   314 &      98 &  4{,}943\,M &  10\,M \\
   & & EC &     3.2 &     56\,M &   314 &      11 &    796\,M &  10\,M \\
@@ -456,7 +416,7 @@ On twitter-2010, the counts are 574\,M and 570\,M; again proportional to~$|V|$, 
     & VC &     0.5 &     17\,M &    91 &       5 &    219\,M &   5\,M \\
   & & EC &     1.1 &     30\,M &   147 &       6 &    436\,M &   5\,M \\
 \midrule
-\multirow{4}{*}{twitter-2010}
+\multirow{4}{*}{\begin{tabular}[c]{@{}l@{}}twitter\\[-0.3ex]{\scriptsize 52.58\,M\,V, 1.96\,B\,E}\end{tabular}}
   & \multirow{2}{*}{PR}
     & VC &    29.4 &    574\,M &   315 &  4{,}206 & 72{,}882\,M & 105\,M \\
   & & EC &    85.5 &    570\,M &   314 &     445 & 21{,}806\,M & 105\,M \\
@@ -466,26 +426,36 @@ On twitter-2010, the counts are 574\,M and 570\,M; again proportional to~$|V|$, 
   & & EC &    18.3 &    305\,M &   147 &     179 & 11{,}914\,M &  53\,M \\
 \bottomrule
 \end{tabular}
-\caption{\wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence). \code{next()} counts calls to \code{cursor->next()}, which advances to the next record in the B-tree leaf page; \code{seek()} counts calls to \code{cursor->search\_near()}, which positions the cursor at a requested key.
+\caption{Execution time and \wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence), both with 28 threads. \code{next()} counts calls to \code{cursor->next()}, which advances to the next record in the B-tree leaf page; \code{seek()} counts calls to \code{cursor->search\_near()}, which positions the cursor at a requested key.
+The vertex-centric Shiloach--Vishkin algorithm converges in 3 iterations; the edge-centric label propagation variant converges in 5.
 M~denotes millions. VC = vertex-centric, EC = edge-centric.}
 \label{tab:ec_vc_cursors}
 \end{table}
 
-The vertex-centric implementation is faster despite nearly identical cursor counts (1.8\,s vs.\ 3.2\,s on soc-LiveJournal; 29.4\,s vs.\ 85.5\,s on twitter-2010), because it consumes each packed adjacency list directly: the inner loop indexes into the deserialized neighbor array with no per-edge function-call overhead.
+
+\subsection{Analysis}
+
+\paragraph{Adjacency list: cursor cost amortized across neighbors.}
+On the adjacency list, a single \texttt{cursor->next()} call advances to the next vertex's packed blob, and the algorithm reads all~$d$ neighbors via array indexing within the deserialized buffer.
+A full graph scan therefore requires $O(|V|)$ cursor calls regardless of the number of edges.
+Both computation models confirm this: on soc-LiveJournal, vertex-centric and edge-centric PageRank perform 52.6\,M and 55.8\,M cursor~next calls respectively, consistent with $4.84\text{M} \times 10\text{ iterations}$.
+On twitter, the counts are 574\,M and 570\,M; again proportional to~$|V|$, not~$|E|$.
+
+The vertex-centric implementation is faster despite nearly identical cursor counts (1.8\,s vs.\ 3.2\,s on soc-LiveJournal; 29.4\,s vs.\ 85.5\,s on twitter), because it consumes each packed adjacency list directly: the inner loop indexes into the deserialized neighbor array with no per-edge function-call overhead.
 The edge-centric implementation pays two additional costs: (1)~the \code{AdjEdgeCursor} yields edges one at a time via \texttt{edgelist[pos{+}{+}]}, adding a virtual call per edge, and (2)~the push model requires a merge phase that reduces 28 thread-local accumulator arrays after each iteration.
 Neither cost involves additional cursor operations; the gap is pure compute overhead, not I/O.
-The overhead ratio widens from 1.8$\times$ on soc-LiveJournal to 2.9$\times$ on twitter-2010: under \code{EDGE\_AWARE} partitioning, vertex-centric processing benefits disproportionately from balanced partitions on the skewed graph; the edge-centric merge phase sees a smaller improvement since edge partitioning already distributes work evenly.
-Connected components extends this pattern: on twitter-2010, edge-centric on the adjacency list (18.3\,s) is comparable to vertex-centric (17.0\,s) despite running two additional iterations, because the lower per-edge compute (a comparison and conditional \ac{CAS} vs.\ floating-point accumulation) narrows the gap to near zero.
+The overhead ratio widens from 1.8$\times$ on soc-LiveJournal to 2.9$\times$ on twitter: under \code{EDGE\_AWARE} partitioning, vertex-centric processing benefits disproportionately from balanced partitions on the skewed graph; the edge-centric merge phase sees a smaller improvement since edge partitioning already distributes work evenly.
+Connected components extends this pattern: on twitter, edge-centric on the adjacency list (18.3\,s) is comparable to vertex-centric (17.0\,s) despite running two additional iterations, because the lower per-edge compute (a comparison and conditional \ac{CAS} vs.\ floating-point accumulation) narrows the gap to near zero.
 
 \paragraph{EdgeKey: cursor cost paid per edge.}
 On EdgeKey, each edge is an independent B-tree entry, so a full scan requires $O(|V| + |E|)$ cursor~next calls, one per node sentinel and one per edge.
-The edge-centric configuration confirms this: 795.7\,M calls on soc-LiveJournal ($\approx 73.8\text{M entries} \times 10$) and 21.8\,B on twitter-2010 ($\approx 1.51\text{B entries} \times 10$), plus thread-positioning overhead in both cases.
+The edge-centric configuration confirms this: 795.7\,M calls on soc-LiveJournal ($\approx 73.8\text{M entries} \times 10$) and 21.8\,B on twitter ($\approx 2.01\text{B entries} \times 10$), plus thread-positioning overhead in both cases.
 
-Vertex-centric processing on EdgeKey is dramatically more expensive: 4{,}943\,M cursor~next calls on soc-LiveJournal (6.2$\times$ the edge-centric count) and 72{,}882\,M on twitter-2010 (3.3$\times$).
+Vertex-centric processing on EdgeKey is dramatically more expensive: 4{,}943\,M cursor~next calls on soc-LiveJournal (6.2$\times$ the edge-centric count) and 72{,}882\,M on twitter (3.3$\times$).
 The overhead arises because vertex-centric processing must reconstruct adjacency lists from individual edge entries.
 For each vertex, the \code{InCursor} collects edge entries from the B-tree into a vector via repeated \texttt{push\_back} calls, and the algorithm then iterates over this vector again, effectively reading every edge twice.
 This reconstruction cost, compounded over 10 iterations and 28 threads, inflates the total cursor operations far beyond the single sequential scan that edge-centric processing requires.
-Connected components confirms the pattern: on twitter-2010, edge-centric on EdgeKey is 1.8$\times$ faster than vertex-centric (179\,s vs.\ 315\,s).
+Connected components confirms the pattern: on twitter, edge-centric on EdgeKey is 1.8$\times$ faster than vertex-centric (179\,s vs.\ 315\,s).
 The speedup is smaller than PageRank's 9.4$\times$ because connected components performs less compute per edge, making cursor overhead a larger fraction of total work.
 
 \paragraph{The read-path cost of mutation-friendly storage.}
@@ -500,7 +470,7 @@ Choosing the right computation model transforms EdgeKey from pathologically slow
 \subsection{Dissecting a Single PageRank Iteration}
 \label{sec:eval:pr_breakdown}
 
-The timing results in \autoref{tab:ec_vc_time} reveal large gaps between representations but do not isolate where each iteration spends its time.
+The timing results in \autoref{tab:ec_vc_cursors} reveal large gaps between representations but do not isolate where each iteration spends its time.
 To attribute the cost, we designed a microbenchmark that runs a single vertex-centric PageRank iteration through four cumulative phases, each adding one layer of work:
 
 \begin{enumerate}
@@ -530,7 +500,7 @@ All runs use 28 threads with \code{EDGE\_AWARE} partitioning.
   & Adj      & 0.12 & 4.5\,M  & 52\% & 17\% & 30\% \\
   & EdgeKey  & 0.74 & 69.0\,M & 90\% &  4\% &  6\% \\
 \midrule
-\multirow{2}{*}{twitter-2010}
+\multirow{2}{*}{twitter}
   & Adj      & 2.47 & 49.4\,M & 24\% & 12\% & 65\% \\
   & EdgeKey  & 38.2 & 1{,}963\,M & 93\% &  1\% &  6\% \\
 \bottomrule
@@ -543,7 +513,7 @@ Initial cursor positioning accounts for $<\!0.1\%$ in all cases and is omitted.}
 
 \paragraph{Cursor traversal dominates EdgeKey.}
 On EdgeKey, cursor movement accounts for 90--93\% of iteration time.
-Each edge is an independent B-tree entry, so a full scan requires $O(|V|+|E|)$ calls to \texttt{cursor->next()}: 69\,M on soc-LiveJournal and 1.96\,B on twitter-2010.
+Each edge is an independent B-tree entry, so a full scan requires $O(|V|+|E|)$ calls to \texttt{cursor->next()}: 69\,M on soc-LiveJournal and 1.96\,B on twitter.
 The B-tree page-traversal cost of each call is small individually, but multiplied by the edge count it overwhelms everything else.
 Deserialization (\project{}'s own overhead layer) accounts for only 1--4\%, because per-edge key extraction (\texttt{ekey\_get\_key} + \texttt{push\_back}) involves no bulk memory copy.
 
