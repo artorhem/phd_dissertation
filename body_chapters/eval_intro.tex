@@ -8,12 +8,12 @@
 %       Also remove the datasets table from evaluation_static.tex (it now
 %       lives here as \autoref{tab:datasets}).
 
-Our goal in designing Flexograph was to serve a wide range of graph workloads, from whole-graph analytics to fine-grained transactional queries, using a single, persistent representation, avoiding expensive ETL processes.
-The database community has questioned whether general-purpose systems can succeed, often citing the ``one size does not fit all'' paradigm.
+Our goal in designing \project{} was to serve a wide range of graph workloads, from whole-graph analytics to fine-grained transactional queries, using a single persistent store with no ETL process.
+The database community has questioned whether general-purpose systems can succeed, often citing the ``one size does not fit all'' paradigm~\cite{stonebraker2007one}.
 Yet recent trends show a clear shift toward unified architectures.
-Specialized, purely in-memory databases evolved into adaptive engines, and the strict divide between OLTP and OLAP gave way to HTAP architectures.
+Specialized, purely in-memory databases evolved into disk-based engines with in-memory performance~\cite{neumann2020umbra,leis2024leanstore}, and the strict divide between OLTP and OLAP gave way to HTAP architectures~\cite{kemper2011hyper,HTAP-Survey}.
 \project{} applies this same principle to graph data.
-By focusing on graph-structured workloads, \project{} shows that a single persistent representation can serve the full spectrum of operations and eliminate ETL and system fragmentation entirely.
+By focusing on graph-structured workloads, \project{} shows that a single persistent store can serve the full spectrum of operations and eliminate ETL and system fragmentation entirely.
 Most existing systems optimize for one operating point: in-memory graph processing systems build purpose-built layouts for analytics but require offline preprocessing and cannot handle mutations; dynamic graph containers sustain high ingest throughput but sacrifice analytical performance or persistence; graph databases handle OLTP queries well but collapse on iterative analytics.
 If \project{} merely matched one class of system while failing on another, it would reproduce the specialization problem it is designed to solve.
 The evaluation must therefore test \project{} on each class of workload, measuring it against the systems that specialize in that class.
@@ -35,7 +35,8 @@ We organize the evaluation into four workload classes, each targeting a distinct
 
   \item \textbf{Property graph queries} (\autoref{sec:eval:property}).
         Can \project{}'s property storage layer compete with mature graph databases on transactional queries?
-        We compare to Neo4j, ArangoDB, NeuG, AsterDB, JanusGraph, OrientDB, and PostgreSQL on individual structural and property CRUD operations, composite LDBC SNB queries, and full-graph algorithms.
+        We compare to Neo4j and ArangoDB on individual structural and property CRUD operations, composite LDBC SNB queries, and full-graph algorithms.
+        We compare to AsterDB, JanusGraph, OrientDB, and PostgreSQL on CRUD operations and full-graph algorithms, and to KùzuDB and NeuG only on the LDBC SNB queries.
 \end{enumerate}
 
 \noindent
@@ -116,10 +117,10 @@ We generate the Graph500 and uniform random graphs with the Teseo graph generato
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \paragraph{Property graphs.}
-The property graph evaluation uses five datasets beyond the structural graphs listed above.
+The property graph evaluation uses six datasets beyond the structural graphs listed above.
 The LDBC Social Network Benchmark (SNB) at scale factor~30 defines a property graph with ${\sim}89$\,M vertices and ${\sim}542$\,M edges across 4~entity types (Person, Post, Comment, Forum) and 7~relation types (schema in
 \autoref{fig:ldbc-snb-schema}).
-We use cit-Patents (3.77\,M vertices, 16.5\,M edges) for comparing whole-graph analytics performance to graph databases.
+We use cit-Patents (3.77\,M vertices, 16.5\,M edges) to compare \project{} with graph databases on whole-graph analytics.
 The microbenchmarks use two structural graphs, DBLP co-authorship (${\sim}317$\,K vertices, ${\sim}1$\,M edges) and WikiTalk (${\sim}2.4$\,M vertices, ${\sim}5$\,M edges), and two property graphs from the AsterDB artifact, LDBC and Freebase.
 
 %% --------------------------------------------------------------------------
@@ -131,8 +132,8 @@ The microbenchmarks use two structural graphs, DBLP co-authorship (${\sim}317$\,
 
 \paragraph{Static analytics.}
 The out-of-core (\autoref{sec:eval:ooc}) and in-memory (\autoref{sec:eval:inmem}) experiments use LDBC Graphalytics benchmark kernels~\cite{LDBCGrapalytics22:online} (BFS, PageRank, connected components, triangle counting, and SSSP), each implemented using the system's native API.
-GAPBS provides reference implementations on native CSR; Galois, Ligra, and Gemini each provide their own implementations.
-The out-of-core systems (GraphChi, X-Stream, Blaze) also implement these kernels natively.
+GAPBS~\cite{beamer2015gap} provides reference implementations of these kernels on native CSR; \project{} runs the same implementations, which we modified to use the \api{} (\autoref{lst:pagerank_graphapi}).
+Galois, Ligra, Gemini, and the out-of-core systems (GraphChi, X-Stream, Blaze) each provide their own implementations.
 
 \paragraph{Dynamic graphs.}
 The dynamic experiments (\autoref{sec:eval:dynamic}) use the GFE benchmarking driver~\cite{teseo2021deLeo}, which exposes a uniform insertion and analytics interface across Teseo, LiveGraph, GraphOne, and \project{}.
@@ -140,7 +141,7 @@ The dynamic experiments (\autoref{sec:eval:dynamic}) use the GFE benchmarking dr
 \paragraph{Property graphs.}
 The property graph experiments (\autoref{sec:eval:property}) use the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a Docker-based benchmark suite with Apache TinkerPop's Gremlin traversal language as a uniform query interface.
 Each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
-\project{} bypasses this layer and runs benchmarks through its native C++ API; we quantify the overhead of the provider path in~\autoref{sec:eval:microbenchmarks}.
+\project{} bypasses this layer and runs benchmarks through its native C++ API; we quantify the overhead of the TinkerPop query layer in~\autoref{sec:eval:microbenchmarks}.
 The LDBC SNB queries are additionally compared to two embedded systems that the artifact does not cover: KùzuDB~\cite{feng2023kuzu}, a disk-based columnar graph database, and NeuG~\cite{NeuG2025Alibaba}, an mmap-based CSR system; both support Cypher queries.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -152,15 +153,15 @@ The LDBC SNB queries are additionally compared to two embedded systems that the 
     Context & System & Key Characteristic \\
     \midrule
     \multirow{4}{*}{\shortstack[l]{In-memory\\analytics}}
-    & GAPBS   & Native CSR reference implementations \\
-    & Galois  & Priority-driven irregular parallelism \\
+    & GAPBS   & Optimized reference kernels on CSR \\
+    & Galois  & Priority-driven scheduling for irregular parallelism \\
     & Ligra   & Direction-optimizing traversal \\
-    & Gemini  & Chunk-based partitioning \\
+    & Gemini  & Chunk-based partitioning with locality-aware execution \\
     \midrule
     \multirow{3}{*}{\shortstack[l]{Out-of-core\\analytics}}
-    & GraphChi  & Parallel sliding windows \\
-    & X-Stream  & Edge-centric streaming \\
-    & Blaze     & NVMe-targeted scatter-gather \\
+    & GraphChi  & Destination-based shards; Parallel Sliding Windows \\
+    & X-Stream  & Unordered edge streaming; no sorted preprocessing \\
+    & Blaze     & NVMe-optimized partition-centric processing \\
     \midrule
     \multirow{3}{*}{\shortstack[l]{Dynamic\\graphs}}
     & Teseo     & Fat-tree, optimistic latching \\
@@ -178,7 +179,7 @@ The LDBC SNB queries are additionally compared to two embedded systems that the 
     & PostgreSQL & Relational via SQLG \\
     \bottomrule
   \end{tabular*}
-  \caption{Comparison systems by evaluation context.}
+  \caption{Comparison systems by evaluation context. The in-memory and out-of-core analytics systems also appear in \autoref{tab:static_systems}.}
   \label{tab:comparison-systems}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -193,15 +194,14 @@ Each experiment uses a subset of the four combinations:
 
 \begin{itemize}
   \item \textbf{Static analytics}: Adjacency~List only.
-        EdgeKey stores each edge as an independent B-tree row; iterating every edge in the graph requires visiting each row individually, yielding scan performance orders of magnitude slower than the packed adjacency
-        list format for full-graph iterative algorithms.
+        EdgeKey stores each edge as an independent B-tree row, so a full-graph scan visits every row individually, which makes EdgeKey 3--10$\times$ slower than the packed Adjacency List on PageRank and \ac{WCC} (\autoref{tab:ec_vc_cursors}, edge-centric rows).
 
   \item \textbf{Dynamic graphs}: Both Adjacency~List and EdgeKey. 
         EdgeKey's per-edge rows allow concurrent, contention-free insertion; Adjacency~List's packed rows deliver faster post-ingestion analytics.
         The tradeoff between ingest throughput and analytical performance is a central result of the dynamic evaluation (\autoref{sec:eval:dynamic}).
 
   \item \textbf{Property graph queries}: All four combinations (Adjacency~List and EdgeKey, each with embedded and columnar properties).
-        The embedded-vs-columnar tradeoff is query-dependent: embedded mode favors multi-hop traversals that access properties at each hop; columnar mode favors analytical scans over single property columns.
+        The embedded-vs-columnar tradeoff is query-dependent: embedded mode favors point lookups and aggregates; columnar mode favors queries that read one or two properties per vertex, in traversals or in analytical scans.
         \autoref{sec:eval:emb-vs-col} quantifies this tradeoff.
 \end{itemize}
 

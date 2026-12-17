@@ -92,7 +92,7 @@ The structural harness amortizes these costs across a single container of 100{,}
 
 AsterDB completes property mutations in 40--110\,$\mu$s, but its Gremlin bridge writes properties to TinkerGraph's in-memory map, so they never reach its RocksDB backend.
 \project{} issues a single \wt{} cursor write with an implicit commit, positioning by key and writing the property value into the B-tree; it persists at checkpoint, so neither system pays a per-operation fsync here.
-AsterDB's figures therefore isolate the TinkerPop provider path in a warm JVM with the storage term removed and bound provider overhead at $4$--$10\times$ the cost of a \project{} mutation that carries full B-tree and transaction work.
+AsterDB's figures therefore isolate the TinkerPop query layer in a warm JVM with the storage term removed and bound provider overhead at $4$--$10\times$ the cost of a \project{} mutation that carries full B-tree and transaction work.
 
 Among the baseline systems, OrientDB is consistently fastest on mutations (8--18\,ms), suggesting a lightweight provider implementation.
 JanusGraph is slowest (21--207\,ms): it carries request serialization to its Gremlin Server process on top of a layered architecture (TinkerPop provider, JanusGraph core, pluggable storage backend) that compounds on fine-grained mutations.

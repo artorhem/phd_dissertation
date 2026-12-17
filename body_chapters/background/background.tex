@@ -1,6 +1,6 @@
 \chapter{Background}
 \label{sec:bg}
-\project{} is a graph database that serves both transactional and analytical workloads on a single persistent representation, without requiring data movement between separate systems.
+\project{} is a graph database that serves both transactional and analytical workloads on a single persistent store, without requiring data movement between separate systems.
 Understanding its design requires familiarity with three areas: the data models that define what a graph database stores, the workload patterns that determine how that data is accessed, and the physical representations that govern how efficiently those accesses execute.
 We cover each in turn, progressing from the abstract to the concrete.
 We conclude with an overview of \wt{}, the transactional key-value store on which \project{} is built, whose architecture explains both what \project{} inherits and what it must build itself.

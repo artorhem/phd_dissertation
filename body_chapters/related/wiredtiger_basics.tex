@@ -29,7 +29,7 @@ from each record's position in the tree.
 This eliminates per-record key storage overhead.
 \wt{} provides a variable-length column-store, that allows values to be of any length, as in a row-store.  
 On disk, consecutive identical values are compressed using run-length encoding (RLE), which can dramatically reduce space for columns with many repeated values.
-The trade-off is that random access within a leaf page requires walking the RLE entries rather than performing a direct offset calculation.
+The tradeoff is that random access within a leaf page requires walking the RLE entries rather than performing a direct offset calculation.
 
 Internally, \wt{} uses the same object \texttt{WT\_BTREE} to reference both row-store and column-store B-trees and uses a \texttt{type} field to distinguish between them.
 
@@ -274,7 +274,7 @@ This has two main benefits:
     change rather than to the total value size.
 \end{enumerate}
 
-The trade-off is on the \textbf{read path}.
+The tradeoff is on the \textbf{read path}.
 To reconstruct the current value, \wt{} must find the most recent \texttt{STANDARD} (complete-value) update in the chain, then \emph{roll forward} all subsequent \texttt{MODIFY} entries in order, applying each splice operation to build the full value.
 If the complete value is not in the update chain at all, \wt{} must read it from the on-disk page image or the history store before applying the modifies.
 Reads are therefore slower when modify updates are present, and the cost grows

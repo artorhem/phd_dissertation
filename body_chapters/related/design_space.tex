@@ -217,7 +217,7 @@ Examples of BSP systems include Pregel~\cite{malewicz2010pregel} and Giraph~\cit
 
 The \textbf{Asynchronous} model removes the global barrier: a vertex's updates become visible to its neighbors immediately, without waiting for all other vertices to finish the current iteration.
 Because vertices can read the most recent values written by any neighbor, asynchronous execution often converges more quickly than does BSP for algorithms whose correctness does not depend on seeing a globally consistent snapshot (e.g., PageRank, label propagation).
-The trade-off is non-determinism: different execution orders can produce different intermediate states.
+The tradeoff is non-determinism: different execution orders can produce different intermediate states.
 Asynchronous systems therefore require a consistency model that specifies which concurrent updates are visible to a given vertex.
 Examples of asynchronous systems include GRACE~\cite{wang2013asynchronous}, ASPIRE~\cite{vora2014aspire}, Giraph Unchained~\cite{han2015giraph}, CoRAL~\cite{vora2017coral}, and GraphChi~\cite{kyrola2012graphchi}.
 
@@ -322,7 +322,7 @@ Writing back more bytes than the mutation itself changed is \emph{write amplific
 
 Edge-centric systems such as X-Stream and Chaos~\cite{roy2013x,royChaos2015} take the opposite approach: they store edges as individual records that are streamed sequentially.
 Each edge is independently accessible, so edge insertions and deletions are simple appends or point deletes with no contention on shared buffers.
-The trade-off is that reading a vertex's full neighborhood requires scanning through individual edge records rather than reading a single packed value, and algorithms that need per-vertex aggregation must either use atomic operations or buffer partial results.
+The tradeoff is that reading a vertex's full neighborhood requires scanning through individual edge records rather than reading a single packed value, and algorithms that need per-vertex aggregation must either use atomic operations or buffer partial results.
 
 \project{} provides both layouts (\autoref{arch:structural-reps}).
 The adjacency list representation packs each vertex's neighbors into a single \wt{} value, mirroring the packed adjacency lists used by vertex-centric systems.
