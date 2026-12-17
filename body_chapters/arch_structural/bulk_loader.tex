@@ -142,3 +142,5 @@ The sequential CSV read and the forward-adjacency-list writes dominate Pass~1; t
 Pass~2, a two-way merge of the sorted runs, completes in under a minute.
 Including preprocessing, the end-to-end time from raw edge list to \wt{} database is 1{,}164 seconds for the standard bulk loader and 902 seconds for the modified bulk loader.
 
+These loading costs apply only when \project{} ingests an existing graph from an external edge list, as we do for the benchmark graphs in this thesis.
+In normal operation, an application stores its graph in \project{} from the start and adds vertices and edges through transactions, so it needs no bulk load and no \ac{ETL} pipeline.
