@@ -30,7 +30,7 @@ Even with logging and checkpointing off, every edge insert traverses the full B-
 We call this the \textbf{\emph{storage-engine access-path cost}}: the cost of traversing a data structure that is persistable by design.
 It is not the cost of persisting data. Write-ahead logging and checkpointing are turned off unless noted otherwise, and \autoref{sec:eval:dynamic:durability} measures their impact on writer throughput separately.
 \autoref{sec:wt-ingest-overhead} measures what the B-tree access costs us on the ingest path.
-GraphOne and LiveGraph decouple durability from their in-memory representation, and the option costs them essentially nothing.
+GraphOne and LiveGraph decouple durability from their in-memory representation, so durability adds little to their insert cost.
 
 These designs have consequences, however.
 GraphOne enforces no transactional consistency during updates.
@@ -109,11 +109,11 @@ Based on these results, we fix GraphOne and LiveGraph at 40~threads, \project{}'
 \label{sec:dynamic:ingest-update-tput}
 
 Having identified optimal thread counts, we next examine ingest and sustained update performance.
-\autoref{fig:throughput-all} shows insertion-only throughput across six datasets (51\,M to 1.05\,B edges).
+\autoref{fig:throughput-all} shows insertion-only throughput across seven datasets (51\,M to 1.05\,B edges).
 GraphOne and Teseo are substantially faster than \project{}, sustaining 5.6--6.6 and 4.3--5.5\,M~edges/s respectively, 3 to 5$\times$ faster than \project{} EdgeKey (1.2--1.8\,M~edges/s).
+GraphOne, however, enforces no transactional consistency and performs no existence checks, so it cannot prevent duplicate edges.
+The gap to Teseo, whose concurrency control is comparable to \project{}'s, comes from the storage-engine access-path cost defined in~\autoref{sec:eval:dynamic}.
 \project{} EdgeKey is $3\times$ faster than LiveGraph (0.48\,M~edges/s).
-GraphOne issues blind writes and performs no existence checks during inserts; both GraphOne and LiveGraph use append-only paths.
-This gap in \project{}'s insertion throughput compared to GraphOne and Teseo is the storage-engine access-path cost defined in~\autoref{sec:eval:dynamic}.
 % EDITED: forward references reordered to match the new section order.
 % \autoref{sec:wt-ingest-overhead} attributes it per edge and separates it from the B-tree work that any transactional sorted index would perform; \autoref{sec:eval:dynamic:durability} prices the durability guarantees that none of these baselines provide at all.
 \autoref{sec:eval:dynamic:durability} establishes the cost of the durability guarantees that none of these baselines provide at all; \autoref{sec:wt-ingest-overhead} then attributes what per-edge cost remains and separates it from the B-tree work that any transactional sorted index would perform.
@@ -121,7 +121,7 @@ This gap in \project{}'s insertion throughput compared to GraphOne and Teseo is 
 \begin{figure}[h!]
   \centering
   \includegraphics[width=\textwidth]{fig/dynamic/insertion_throughput_all.pdf}
-  \caption{Dynamic graph operations:~peak insertion throughput across datasets when using optimal thread counts uncovered in \autoref{fig:dynamic-scaling}.}
+  \caption{Peak insertion throughput at each system's optimal thread count (\autoref{fig:dynamic-scaling}). gN and uN denote graph500-N and uniform-N. Error bars show the standard deviation across runs.}
   \label{fig:throughput-all}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
