@@ -266,5 +266,5 @@ GraphOne presents the starkest read-write contrast: it is the fastest inserter, 
 The ingest-optimized EdgeKey layout is orders of magnitude slower on analytics (655\,s for BFS on g500-24 versus 0.37\,s for AdjList), showing how much the choice of layout matters for analytics.
 
 \textbf{Takeaway.}
-Lacking a separate high-speed ingest path costs \project{} 3--5$\times$ on raw insertion relative to purpose-built in-memory systems, an expected and acceptable penalty.
+Lacking a separate high-speed ingest path costs \project{} 3--5$\times$ on raw insertion relative to purpose-built in-memory systems, an expected penalty.
 This cost does not carry over to analytics, where \project{} Adjacency List matches or outperforms every baseline across all kernels and scales, while retaining the ability to persist and recover the graph, a feature that none of the in-memory systems provide.
