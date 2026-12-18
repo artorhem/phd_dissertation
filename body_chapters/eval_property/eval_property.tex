@@ -4,8 +4,9 @@
 
 We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite of structural and property graph workloads comparing seven graph storage systems: Neo4j (v3.2), ArangoDB (v2.8), JanusGraph (v1.0), OrientDB (v2.2), PostgreSQL (v9.6, via SQLG), NebulaGraph (v3.8), and AsterDB.
 The AsterDB artifact uses Apache TinkerPop's Gremlin traversal language~\cite{apachetinkerpop} as a uniform query interface: each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
-The uniform interface comes at a cost that the artifact does not take into account and that we quantify in \autoref{sec:eval:microbenchmarks}. The provider path and the harness configuration together dominate the reported property mutation latencies.
+The uniform interface comes at a cost that the artifact does not take into account and that we quantify in \autoref{sec:eval:microbenchmarks}. The TinkerPop query layer and the harness configuration together dominate the reported property mutation latencies.
 \project{} bypasses this layer entirely, running all benchmarks through its native C++ API.
+To compare processing time without this layer, we also measure Neo4j and ArangoDB through their native query languages: property mutations in \autoref{tab:crud-overhead} and all LDBC queries in \autoref{sec:eval:property-ldbc}.
 We evaluate \project{}'s property graph capabilities in three experiments of increasing scope.
 First, we measure individual structural and property operations in isolation~(\autoref{sec:eval:microbenchmarks}).
 Second, we benchmark 14 composite queries that combine structural traversal with property access, derived from the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} at scale factor~30~(\autoref{sec:eval:property-ldbc}).
@@ -127,10 +128,6 @@ R1 completes in $2.4$\,$\mu$s on \project{}, $11\times$ faster than Neo4j ($27$\
 % A potential concern with a direct C++ API is developer effort compared to declarative query languages such as Cypher and Gremlin.
 % In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
 % Modern code-generation tools (e.g., LLM-based assistants) further lower this barrier, making it straightforward to generate correct API calls to \project{}'s interface from a high-level description \cite{lyu2026text2gqlbenchtextgraphquery}.
-\project{}'s native C++ API trades the convenience of a declarative query language for direct storage-engine access.
-The cost of that layer is large: on property CRUD operations, the TinkerPop path and its cold-start costs together account for 92--96\% of the latency gap between \project{} and the two baselines we decompose, Neo4j and ArangoDB (\autoref{tab:crud-overhead}).
-On iterative algorithms, Gremlin framework and index-resolution overhead consume 50\% of Neo4j's per-iteration cost (\autoref{sec:eval:property-graphalytics}).
-In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
 
 \textbf{Multi-hop traversals.}
 Multi-hop queries (X3, IC-3, IC-9-1hop) combine structural traversal

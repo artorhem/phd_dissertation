@@ -3,6 +3,7 @@
 \label{sec:eval:query-impl}
 
 \project{} exposes a C++ cursor API but provides no query engine or declarative query language.
+In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
 Neo4j, ArangoDB, and NeuG accept LDBC SNB queries written in Cypher or AQL; their query engines parse the declarative text, optimize join order and access paths, and execute the resulting plan.
 Comparing \project{} to these systems requires hand-written C++ implementations of each benchmark query: imperative code that performs the same traversals, filters, and aggregations that a query engine would derive from the declarative specification.
 
