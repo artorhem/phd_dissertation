@@ -7,7 +7,7 @@ This section explores system behavior when we run both at once, which is the wor
 \project{} gives an analytics pass a consistent view of the graph by running it on a checkpoint, so that every kernel in the pass traverses the same graph independent of how much the writers simultaneously change it.
 Producing that checkpoint means writing out the B-trees that hold the graph while the writers keep modifying those same trees.
 The two workloads contend on every tree they share, and how much they contend follows from how a layout distributes the graph across B-trees.
-EdgeKey, the layout we measure here, keeps almost all of the graph in a single edge table.
+EdgeKey, the layout we measure here, keeps the whole graph in a single edge table (two for an undirected graph).
 
 \subsection{Workload and metrics}
 \label{sec:eval:dynamic:concurrent:setup}
@@ -257,7 +257,7 @@ Between the spikes throughput sits at zero, and over the whole window, the write
 A checkpoint runs as a snapshot-isolation transaction, so it writes only the updates committed before its snapshot~\cite{WiredTigerDocumentation}.
 While it runs, \wt{} does not evict dirty pages from the B-tree being checkpointed: evicting a dirty page writes it to a new location on disk and changes the address stored in its parent, and the checkpoint needs those addresses to stay fixed until it has written the whole tree.
 Updates the writers commit after the snapshot therefore stay in memory until the checkpoint finishes.
-EdgeKey stores most of the graph in one edge table, so this rule prevents nearly all eviction of dirty pages, almost all of the time.
+EdgeKey stores the whole graph in one edge table (two for an undirected graph), so this rule prevents nearly all eviction of dirty pages, almost all of the time.
 In the twenty passes at $W=5$ of \autoref{fig:concurrent-collapse:w5}, a checkpoint is running for $96.8\%$ of the analytics window.
 A checkpoint's duration depends on how much dirty data it must write, not on how large the graph is.
 Once analytics begins, the log deletes edges about as quickly as it inserts them, so the graph's size changes by less than $0.5\%$ across the analytics window.
