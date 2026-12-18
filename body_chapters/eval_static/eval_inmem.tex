@@ -7,12 +7,12 @@ For every system, we measure the preprocessing time to convert an edge list into
 We then measure the total time to run the four graph kernels that all five systems implement: PageRank, Connected Components, BFS, and Betweenness Centrality.
 
 \autoref{fig:inmem-results} shows the results.
-For this experiment, we used the analytics-friendly adjacency list layout for \project{} and opened the \wt{} connection with \texttt{mmap\_all=true,cache=800GB}, mapping data files directly into the process address space with an 800\,GB cache, much larger than the working set for any analytics kernel.
+For this experiment, we used the analytics-friendly adjacency list layout for \project{} and opened the \wt{} connection with \texttt{mmap\_all=true}, \texttt{cache=800GB}, mapping data files directly into the process address space with an 800\,GB cache, much larger than the working set for any analytics kernel.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{figure}[h]
   \centering
   \includegraphics[width=\columnwidth]{fig/in-mem/flexograph_inmem_results.pdf}
-  \caption{In-memory graph analytics performance. The hatched portions of each bar show the preprocessing time.}
+  \caption{In-memory graph analytics. Solid bars show the combined execution time of the four kernels; hatched bars show preprocessing time. Each panel has its own linear y-axis. Ligra ran out of memory on graph500-30 (OOM).}
   \label{fig:inmem-results}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

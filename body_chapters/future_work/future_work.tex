@@ -12,7 +12,7 @@ All queries in the evaluation chapters (\autoref{sec:eval:inmem}--\autoref{sec:e
 For an embedded database this is the natural interface: applications generate queries programmatically, and the cursor API gives them fine-grained control over access paths.
 
 Nonetheless, a declarative query language layer would broaden \project{}'s applicability by letting users express graph queries without specifying how to traverse the underlying tables.
-The natural target is GQL, the ISO standard for property graph queries~\cite{francis2023gql-standard}, or openCypher~\cite{openCypher}, which is already supported by Neo4j, Memgraph, and several other systems.
+The natural target is GQL, the ISO standard for property graph queries~\cite{francis2023gql-standard}, or openCypher~\cite{openCypher}, which is already supported by Neo4j, Memgraph~\cite{memgraph_docs}, and several other systems.
 Compilation would map declarative pattern matching and path expressions down to \project{}'s cursor-level operations: vertex iterators for full scans, neighborhood iterators for adjacency traversal, and property cursors for predicate evaluation.
 
 The main challenge is query planning and optimization.
@@ -20,16 +20,21 @@ Traditional graph databases maintain a catalog of statistics (label cardinalitie
 \project{} does not maintain such a catalog; \wt{} provides low-level statistics (table size, cache residency) but not the graph-level statistics a query planner needs.
 Building a lightweight catalog that tracks per-label vertex counts, degree distributions, and property value histograms is a prerequisite for cost-based query planning.
 
-A second question is whether a language model can bypass the need for a query language altogether.
-Recent work on LLM-based text-to-GQL and text-to-Cypher translation~\cite{mandilara2025text2cypher, lyu2026text2graphquerybench} demonstrates that language models can generate syntactically correct graph queries from natural language.
+A second question is whether an \ac{LLM} can bypass the need for a query language altogether.
+Recent work on LLM-based text-to-GQL and text-to-Cypher translation~\cite{mandilara2025text2cypher, lyu2026text2graphquerybench} demonstrates that LLMs can generate syntactically correct graph queries from natural language.
 Mason~\cite{mason2025indaleko} takes this further in Indaleko, a unified personal index that uses natural language interfaces backed by LLMs to generate graph queries and API calls to an underlying graph store, eliminating the requirement for users to learn a graph query language at all.
-Applying a similar approach to \project{} would require the model to select between AdjList and EdgeKey access paths, choose between embedded and columnar property reads, and decide on scan direction (in-neighbors vs.\ out-neighbors) based on the workload context.
+We took a first step in this direction: Claude generated the schemas and query implementations for our property-graph benchmarks from the LDBC specification (\autoref{sec:eval:query-impl}).
+So far, we have fixed the representation and property storage mode for each run; a full natural-language interface would require the model to select between AdjList and EdgeKey access paths, choose between embedded and columnar property reads, and decide on scan direction (in-neighbors vs.\ out-neighbors) based on the workload context.
 Whether an LLM-assisted approach can produce plans competitive with a conventional cost-based optimizer is an open question, but it could inform the design of a future query planner by identifying which plan choices matter most in practice.
 
-An agentic interface does not remove the need for learned optimization; the two address different problems.
+An LLM-based query interface does not remove the need for learned optimization; the two address different problems.
 A model can infer from a schema and a question which vertices and edges a query must touch, but it has no measurement of what those accesses cost on a particular graph, cache size, and layout.
 The decisions in \autoref{sec:future:learned} depend on measurements of a running workload: the ratio of traversals to mutations per label, which property columns are read together, and how far a kernel's access pattern departs from the order in which the data is stored.
 Those are learned from executed queries, not inferred from their text.
+In our property-graph benchmarks (\autoref{sec:eval:query-impl}), Claude wrote the query logic and we chose the storage configuration.
+Claude's implementations perform well, because each query's specification fixes its traversal: the query starts at the given vertices and expands along the named edges.
+We ran every query under all four storage configurations; the property storage mode alone changes IC-9-1hop latency by up to $9\times$ (\autoref{sec:eval:emb-vs-col}).
+Choosing the representation and property storage mode for each label from the running workload is future work (\autoref{sec:future:learned}).
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
