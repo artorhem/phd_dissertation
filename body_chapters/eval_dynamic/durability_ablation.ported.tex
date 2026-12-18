@@ -6,7 +6,7 @@
 That configuration disables the write-ahead log and periodic checkpointing, so \project{} behaves as much like an in-memory system as its architecture permits.
 This section measures what those mechanisms cost, by ablation: starting from \project{} configured with both persistence mechanisms enabled, we remove one at a time.
 
-The ingest and post-ingestion analytics results reported elsewhere in this chapter all run with both mechanisms disabled, which is the fastest configuration; the concurrent experiments of \autoref{sec:eval:dynamic:concurrent} enable checkpointing, since an analytics pass reads a checkpoint.
+The ingest and post-ingestion analytics results reported elsewhere in this chapter all run with both mechanisms disabled, which is the fastest configuration.
 % The ablation eliminates a hypothesis: if \project{}'s persistence machinery were expensive, the throughput gap that appears between Felxograph's performance and that of Teseo, LiveGraph, and GraphOne (none of which are run durably either) would need no further explanation.
 The ablation eliminates a hypothesis: if \project{}'s persistence machinery were expensive, the throughput gap that appears between \project{}'s performance and that of Teseo, LiveGraph, and GraphOne (none of which are run durably either) would need no further explanation.
 The measurements below show that the machinery costs little, so the ingest gap must have another cause.
@@ -16,9 +16,8 @@ The measurements below show that the machinery costs little, so the ingest gap m
 
 \wt{} exposes two independent persistence mechanisms, a write-ahead log and periodic checkpointing; each is a binary decision producing the four configurations in \autoref{tab:durability-configs}, ordered by the strength of the guarantee each provides.
 
-The log alone provides a guarantee worth noting.
-\project{} commits with \wt{}'s \texttt{sync=off}, which does not disable syncing; it weakens the \emph{commit contract}.
-The redo record is buffered in memory and the commit returns immediately, but the record is still forced to disk when a log file fills and rotates and again at every checkpoint.
+\project{} commits with \wt{}'s \texttt{sync=off}: a commit copies its log records into an in-memory log buffer and returns without waiting for them to reach disk.
+\wt{} writes the buffer to the file system when it fills (256\,KiB) or when a background thread flushes it, but calls \texttt{fsync} on the log only when it switches to a new log file and at every checkpoint~\cite{WiredTigerDocumentation}.
 A crash loses a \emph{bounded} suffix of recent commits rather than the whole run.
 This is analogous to the asynchronous commit protocol commonly used by databases such as PostgreSQL~\cite{asyncCommit}; it is also known as delayed durability~\cite{mssqlDelayedDurability} or relaxed durability.
 
@@ -37,17 +36,15 @@ This is analogous to the asynchronous commit protocol commonly used by databases
   \textsc{none}     & no  & no  & the entire run \\
   \bottomrule
   \end{tabular}
-  \caption{The four configurations, ordered by worst-case loss window, narrowest first. The two mechanisms are independent, so this is a $2\times2$ cross rather than a chain of removals. \textsc{wal-ckpt} binds more tightly than \textsc{wal} despite an identical commit contract, because a checkpoint forces a synchronous flush of the log in addition to writing the data files.
+  \caption{The four configurations, ordered from the one that loses the least on a crash (\textsc{wal-ckpt}) to the one that loses the most (\textsc{none}). The two mechanisms are independent, so this is a $2\times2$ cross rather than a chain of removals. \textsc{wal-ckpt} loses less data on a crash than \textsc{wal} despite the same commit behavior, because a checkpoint forces a synchronous flush of the log in addition to writing the data files.
   \textsc{none} is the configuration used for the ingest and post-ingestion analytics results elsewhere in this chapter; the concurrent experiments use \textsc{ckpt}.}
   \label{tab:durability-configs}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\textsc{wal} is ranked above \textsc{ckpt}, because its worst-case loss window is smaller.
+\textsc{wal} is ranked above \textsc{ckpt}, because in our workload \wt{} syncs the log far more often than it completes checkpoints.
 A log rotation and a completed checkpoint each reset the exposure window: a crash immediately after either loses almost nothing, and the exposure then grows until the next one.
-The difference between \textsc{wal} and \textsc{ckpt} is how often that reset occurs.
-Log files rotate when they fill; with the $100$\,MB default log file size and the ${\sim}133$\,MB/s rate at which this ingest writes to the log, log rotation occurs every $0.8$\,s, while checkpoints complete every $78$\,s early in the run and grow to
-$479$\,s near its end.
+Log files rotate when they fill; with the $100$\,MB default log file size and the ${\sim}133$\,MB/s rate at which this ingest writes to the log, log rotation occurs every $0.8$\,s, while each checkpoint takes tens of seconds early in the ingest and several minutes by its end.
 \textsc{wal}'s relatively small log file size means that log records reach disk at regular, short intervals; \textsc{ckpt}s take considerably longer and their duration increases as the graph grows.
 
 The log file size bounds how much committed work is lost on a crash; the checkpoint bounds how long recovery takes.
@@ -70,26 +67,26 @@ Only the persistence configuration varies between runs; we hold every other para
 The redo log costs $37\%$ of ingest throughput, regardless of whether checkpointing is on ($-36.8\%$) or off ($-37.0\%$).
 Checkpointing costs about $5\%$, again regardless of the log ($-4.9\%$ with it, $-5.2\%$ without).
 The two do not interact: the product of the marginal costs predicts the configuration in which both are enabled (bottom right) to within $0.2$ percentage points of the measured $-40.1\%$.
-\project{}'s full persistence machinery therefore costs $1.67\times$ on ingest throughput, taking the system from $1.700$ to $1.019$\,M edges/s, and essentially all of that is the log.
+\project{}'s full persistence machinery therefore costs $1.67\times$ on ingest throughput, taking the system from $1{,}700$ to $1{,}019$\,K edges/s, and essentially all of that is the log.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{table}[t]
   \centering
   \setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.05}
   \small
-  \begin{tabular}{l cc r}
+  \begin{tabular}{l rr r}
   \toprule
                   & \multicolumn{2}{c}{Checkpoints} & Cost of \\
   \cmidrule(lr){2-3}
   Redo log        & off & on & checkpointing \\
   \midrule
-  off             & $1.700$~(\textsc{none}) & $1.611$~(\textsc{ckpt})     & $-5.2\%$ \\
-  on              & $1.071$~(\textsc{wal})  & $1.019$~(\textsc{wal-ckpt}) & $-4.9\%$ \\
+  off             & $1{,}700$ & $1{,}611$ & $-5.2\%$ \\
+  on              & $1{,}071$ & $1{,}019$ & $-4.9\%$ \\
   \midrule
   Cost of the log & $-37.0\%$               & $-36.8\%$                   & $-40.1\%$ \\
   \bottomrule
   \end{tabular}
-  \caption{Durability ablation on \texttt{graph500-24}, 72 writers; throughput in M edges/s. The margins give the cost of each mechanism with the other held fixed; the bottom-right entry is the cost of both together, relative to \textsc{none}.}
+  \caption{Durability ablation on the ingest of \texttt{graph500-24}, 72 writers; throughput in K edges/s. The margins give the cost of each mechanism with the other held fixed; the bottom-right entry is the cost of both together, relative to \textsc{none}.}
   \label{tab:durability-ablation}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -102,7 +99,9 @@ Each inserted edge is its own \wt{} transaction, so \wt{} records one record per
 
 \paragraph{Checkpointing length grows with the size of the graph.}
 The near-equality of \textsc{ckpt} and \textsc{none} should not be interpreted as a global property.
-\wt{}'s \texttt{checkpoint=(\allowbreak wait=$n$)} specifies the interval \emph{between} the end of one checkpoint and the start of the next, not a period. As the graph grows, each checkpoint takes longer, because FILLME IN
+\wt{}'s \texttt{checkpoint=(\allowbreak wait=$n$)} specifies the interval \emph{between} the end of one checkpoint and the start of the next, not a period. As the graph grows, each checkpoint takes longer, because it rewrites every dirty leaf page in full.
+During the ingest, edges arrive in random key order and the edge table only grows, so between two checkpoints the writers modify nearly every leaf page, and each checkpoint rewrites the whole table rather than only the newly inserted edges.
+The work of a checkpoint therefore grows with the size of the table.
 
 
 \subsection{On synchronous commits}
@@ -137,13 +136,13 @@ The ablation so far measures what durability costs writers.
 Readers are affected as well, because they run against a checkpoint that the writers and the checkpoint server are producing while the pass executes.
 We time 45-thread PageRank in three configurations.
 The first is a reader baseline: we load \texttt{graph500-24}, take a single checkpoint, and run PageRank twenty times with no writers present.
-In the other two, five writers replay the update log with a checkpoint interval of $120$\,s during which PageRank runs on the most recent checkpoint for twenty minutes, once with the redo log off and once with it on.
-We report the median kernel time, which excludes the cost of opening read handles, and we run the whole sequence twice, taking the configurations in the reverse order the second time so that position within a session cannot be mistaken for a configuration effect.
+In each of the other two, five writers replay the update log with a checkpoint every $120$\,s, while PageRank runs on the most recent checkpoint for twenty minutes.
+The two runs differ only in the redo log, which is off in one and on in the other.
+We report the median kernel time, which excludes the cost of opening read handles, and we run each configuration twice.
 
 
 Writing and checkpointing alongside the readers slow PageRank by $1.8\times$, from $3.9$\,s to between $7.0$ and $7.3$\,s (\autoref{tab:durability-readers}).
-Turning the redo log on does not cause PageRank to run more slowly in either repetition: the median ratios are $0.85$ and $0.98$.
-Any cost the log imposes on readers is therefore below about $8\%$, which is within the $4\%$ spread we observe between repetitions of the same configuration, so we report a bound rather than a measurement.
+Turning the redo log on did not slow PageRank in either repetition.
 The log costs writers $37\%$ of their throughput while it costs readers nothing we can measure. This is expected, since the log sits on the commit path, and analytics are read-only and therefore produce no log records and do not commit.
 \autoref{sec:eval:dynamic:concurrent} runs the same reader and writer counts against a full analytics pass rather than PageRank alone.
 
@@ -170,8 +169,7 @@ Thus, the ablation shows that neither the write-ahead log nor checkpointing expl
   \bottomrule
   \end{tabular}
   \caption{45-thread PageRank kernel time on \texttt{graph500-24} with and without
-  concurrent writers, median over the runs in each cell.
-  The first repitition runs with concurrent writerse before it funs without concurrent writers; the second reverses that order.}
+  concurrent writers, median over the runs in each cell.}
   \label{tab:durability-readers}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
