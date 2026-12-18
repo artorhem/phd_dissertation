@@ -178,20 +178,20 @@ The results are in \autoref{tab:analytics-main}.
     \toprule
     Graph & System & BFS & PR & WCC & Graph & System & BFS & PR & WCC \\
     \midrule
-    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-22}} & FG AdjList & 0.16 & \textbf{0.18} & \textbf{0.20} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-22}} & FG AdjList & 0.14 & \textbf{0.17} & 0.11 \\
-     & FG EdgeKey & 28.90 & 3.24 & 1.26 &  & FG EdgeKey & 23.20 & 3.19 & 0.71 \\
+    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-22}} & FG AdjList & 0.16 & \textbf{0.19} & \textbf{0.20} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-22}} & FG AdjList & 0.14 & \textbf{0.17} & 0.11 \\
+     & FG EdgeKey & 29.08 & 3.23 & 1.27 &  & FG EdgeKey & 23.22 & 3.18 & 0.84 \\
      & Teseo & \textbf{0.04} & 0.99 & 0.36 &  & Teseo & \textbf{0.07} & 1.44 & 0.50 \\
      & LiveGraph & 0.40 & 0.88 & 0.50 &  & LiveGraph & 0.14 & 0.68 & \textbf{0.06} \\
      & GraphOne & 3.82 & 4.47 & 13.20 &  & GraphOne & 3.84 & 4.60 & 16.00 \\
     \midrule
-    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-24}} & FG AdjList & 0.37 & \textbf{0.81} & \textbf{0.48} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-24}} & FG AdjList & 0.35 & \textbf{0.93} & 0.62 \\
-     & FG EdgeKey & 640.00 & 12.90 & 3.82 &  & FG EdgeKey & 547.00 & 12.70 & 3.75 \\
+    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-24}} & FG AdjList & 0.37 & \textbf{0.82} & \textbf{0.47} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-24}} & FG AdjList & 0.35 & \textbf{0.93} & 0.62 \\
+     & FG EdgeKey & 655.39 & 12.88 & 3.79 &  & FG EdgeKey & 546.64 & 12.66 & 3.74 \\
      & Teseo & \textbf{0.10} & 5.26 & 1.86 &  & Teseo & \textbf{0.16} & 8.60 & 2.76 \\
      & LiveGraph & 1.79 & 4.11 & 2.30 &  & LiveGraph & 0.57 & 5.89 & \textbf{0.25} \\
      & GraphOne & 4.10 & 7.37 & 67.80 &  & GraphOne & 4.04 & 9.97 & 95.80 \\
     \midrule
-    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-26}} & FG AdjList & 1.29 & \textbf{5.52} & \textbf{3.70} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-26}} & FG AdjList & 1.05 & \textbf{9.91} & 4.24 \\
-     & FG EdgeKey & t/o & 51.91 & 20.04 &  & FG EdgeKey & t/o & 51.43 & 14.36 \\
+    \multirow{5}{*}{\rotatebox[origin=c]{90}{\small G500-26}} & FG AdjList & 1.40 & \textbf{5.83} & \textbf{3.82} & \multirow{5}{*}{\rotatebox[origin=c]{90}{\small Unif-26}} & FG AdjList & 1.14 & \textbf{9.95} & 4.31 \\
+     & FG EdgeKey & t/o & 51.91 & 20.05 &  & FG EdgeKey & t/o & 51.72 & 14.31 \\
      & Teseo & \textbf{0.61} & 27.00 & 12.00 &  & Teseo & \textbf{0.55} & 50.20 & 15.60 \\
      & LiveGraph & 7.54 & 20.80 & 10.50 &  & LiveGraph & 2.08 & 32.80 & \textbf{0.95} \\
      & GraphOne & 4.86 & 19.90 & 346.00 &  & GraphOne & 5.99 & 40.20 & 401.00 \\
@@ -229,16 +229,28 @@ The competing systems incur no comparable cost, because they require no reconcil
   Unif-22 & 66 & 1.7 & 33 & 3.7 \\
   G500-24 & 298 & 2.1 & 219 & 11.9 \\
   Unif-24 & 284 & 5.8 & 234 & 14.3 \\
-  G500-26 & 1{,}536 & 7.0 & --- & --- \\
-  Unif-26 & 1{,}628 & 16.2 & --- & --- \\
+  G500-26 & 1{,}536 & 7.0 & 1{,}148 & 45.0 \\
+  Unif-26 & 1{,}628 & 16.2 & 1{,}158 & 56.4 \\
   \bottomrule
   \end{tabular}
   \caption{Cold-open cost (seconds): forced checkpoint (reconciliation) and read-handle creation after ingestion, before the first analytics kernel runs.
-  This is a one-time cost; subsequent kernels reuse the cached checkpoint.
-  The EdgeKey rows at scale 26 are absent because we did not collect those runs.}
+  This is a one-time cost; subsequent kernels reuse the cached checkpoint.}
   \label{tab:cold-open}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig/dynamic/end_to_end.pdf}
+  \caption{End-to-end time: ingest, cold open, and the sum of the BFS, PageRank, and WCC kernel times.
+  Each panel has its own linear y-axis.
+  GraphOne's first-run warm-up was not measured; EdgeKey's BFS timed out at scale 26 (t/o).}
+  \label{fig:end-to-end}
+\end{figure}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\autoref{fig:end-to-end} shows each system's end-to-end time: ingest, cold open, and the three kernels.
+\project{} Adjacency~List is the slowest or second-slowest system on every graph, because ingest and reconciliation dominate its total.
 
 This cost is analogous to the preprocessing time we report for the out-of-core systems in \autoref{sec:eval:ooc}: in both cases a system must convert its ingested representation into one suitable for analytics before kernels can run.
 The difference is what each system gets for it.
@@ -248,10 +260,10 @@ The cold open is therefore a one-time cost: \project{} pays it to move from a wr
 Because subsequent kernels amortize it, \autoref{tab:analytics-main} reports steady-state time.
 
 \project{} Adjacency List is the only system that delivers fast, stable performance across all three kernels and both graph families.
-Teseo produces the best BFS runtime, 0.61\,s on graph500-26, but its PageRank and WCC degrade sharply at scale (27\,s and 12\,s respectively); on that same graph, \project{} Adjacency List runs PageRank in 5.5\,s, $4.9\times$ faster than Teseo, and WCC in 3.7\,s, $3.2\times$ faster.
+Teseo produces the best BFS runtime, 0.61\,s on graph500-26, but its PageRank and WCC degrade sharply at scale (27\,s and 12\,s respectively); on that same graph, \project{} Adjacency List runs PageRank in 5.8\,s, $4.6\times$ faster than Teseo, and WCC in 3.8\,s, $3.1\times$ faster.
 LiveGraph is competitive on uniform WCC (0.95\,s) but scales poorly on power-law inputs.
 GraphOne presents the starkest read-write contrast: it is the fastest inserter, yet its WCC collapses at graph500-26 to over $30\times$ slower than every other system, even though its BFS and PageRank remain comparable to LiveGraph and Teseo.
-The ingest-optimized EdgeKey layout is orders of magnitude slower on analytics (640\,s for BFS on g500-24 versus 0.37\,s for AdjList), showing how much the choice of layout matters for analytics.
+The ingest-optimized EdgeKey layout is orders of magnitude slower on analytics (655\,s for BFS on g500-24 versus 0.37\,s for AdjList), showing how much the choice of layout matters for analytics.
 
 \textbf{Takeaway.}
 Lacking a separate high-speed ingest path costs \project{} 3--5$\times$ on raw insertion relative to purpose-built in-memory systems, an expected and acceptable penalty.
