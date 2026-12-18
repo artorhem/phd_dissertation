@@ -27,8 +27,7 @@ Iostat traces (\autoref{fig:iostat-read-bw}) show constant disk I/O, confirming 
 
 On kernel execution time alone, \project{} outperforms all systems except Blaze (\autoref{fig:ooc-results}).
 Blaze uses direct I/O and a lock-free scatter-gather scheme called \emph{online binning}~\cite{kim2022blaze}, in which scatter threads read edge pages and route updates (PageRank contributions, not a graph mutation) into destination-partitioned bins that gather threads consume independently, avoiding atomic contention on vertex state.
-This allows Blaze to fully saturate SSD bandwidth on Kronecker graphs,
-where it outperforms \project{}.
+This allows Blaze to outperform \project{} on Kronecker graphs.
 Synthetic Kronecker graphs contain many isolated vertices~\cite{seshadhri2013depth}: graph500-26 has 32.8\,M vertices with at least one edge among $2^{26}$ (67.1\,M) vertex IDs, and 51--58\% of vertex IDs are isolated across our three Graph500 graphs.
 Blaze's frontier-based execution skips these zero-degree vertices, whereas \project{} pays a per-iteration cost proportional to the total vertex count; this gap narrows on real-world graphs.
 Kronecker graphs also differ from real-world graphs in their degree distribution, which oscillates~\cite{10.1145/3398682.3399161}.
@@ -50,7 +49,7 @@ The dashed line marks the peak sequential bandwidth of the drive (540 MB/s).
 WiredTiger's cursor scans produce large, sequential reads that keep the disk pipeline continuously saturated, with only brief dips at iteration boundaries.
 X-Stream achieves higher peak bandwidth ($\approx$480 MB/s), but exhibits a pronounced sawtooth pattern: bursts of sequential edge streaming alternate with idle periods during its gather-and-shuffle phase, pulling the average down to 330 MB/s.
 Blaze begins each iteration at moderate bandwidth ($\approx$200 MB/s) that visibly decays over time, suggesting diminishing I/O as vertex values converge across iterations, yielding an average of only 109 MB/s.
-Their eager elimination of inactive vertices reduces redundant I/O, so the diminishing bandwidth is not anomalous.
+Blaze's eager elimination of inactive vertices reduces redundant I/O, so the diminishing bandwidth is not anomalous.
 GraphChi fares the worst at just 43 MB/s (8\% of peak): its Parallel Sliding Windows model requires fine-grained random accesses to update vertices across shard boundaries, causing the disk to spend most of its time seeking rather than streaming.
 All four systems use the same SSD model (Micron 5400 PRO, 540\,MB/s peak sequential read), yet their bandwidth utilization spans an order of magnitude.
 This gap stems not from hardware but from how each system organizes its I/O.
