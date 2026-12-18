@@ -56,7 +56,8 @@ nothing.
 \label{sec:eval:dynamic:durability:method}
 
 All runs insert the 260\,M edges of \texttt{graph500-24} into an initially empty graph using the split edge-key layout with 72 writer threads.
-The \wt{} cache is set to 800\,GiB so that the graph is resident throughout, producing no eviction pressure; memory-mapped I/O and statistics collection are both off, as they perturb the ingest path.
+The \wt{} cache is set to 800\,GiB, with eviction target and trigger thresholds of $80$\% and $95$\% and dirty target and trigger thresholds of $85$\% and $95$\% (\autoref{tab:wt-eviction-knobs}); the graph stays resident and never approaches these thresholds, so there is no eviction pressure.
+Memory-mapped I/O and statistics collection are both off, as they perturb the ingest path.
 We report medians.
 Only the persistence configuration varies between runs; we hold every other parameter.
 
