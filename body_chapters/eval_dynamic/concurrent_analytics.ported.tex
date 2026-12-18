@@ -1,5 +1,7 @@
+\begingroup\let\FloatBarrier\relax % let Table 8.11 share the page with this heading
 \section{Concurrent Insertion and Analytics}
 \label{sec:eval:dynamic:concurrent}
+\endgroup
 
 Every experiment so far separates writing from reading.
 Experiments in \autoref{sec:eval:dynamic:analytics} ingest the graph before running analytics on it.
@@ -70,7 +72,7 @@ This freshness tradeoff is inherent to \project{}'s design.
 \begin{figure}[!tb]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_ckpt120_lg_full.pdf}
-  \caption{Writer throughput as a function of run time at $W=5$ for the \project{} and LiveGraph runs of \autoref{tab:concurrent-spaced}; both graphs have identical horizontal axes.
+  \caption[Writer throughput over time at $W=5$, \project{} and LiveGraph]{Writer throughput as a function of run time at $W=5$ for the \project{} and LiveGraph runs of \autoref{tab:concurrent-spaced}; both graphs have identical horizontal axes.
   The unshaded regions at the left are the ingest that precedes analytics. Ingest is noticeably longer for LiveGraph, so the pink regions begin at different points.
   The dashed green line is each run's mean throughput before analytics began, and the dotted red line its mean during analytics, so retention is the ratio of the two.
   (a)~With a $120$\,s checkpoint gap \project{} oscillates between peaks near its pre-analytics mean and deep troughs.
@@ -120,7 +122,7 @@ Running LiveGraph that way puts both systems on the same device, and sampling \t
   LiveGraph, in memory                  & 70.3\,\% & none & none \\
   \bottomrule
   \end{tabular}
-  \caption{Device-level write volume at $W=5$, taken from \texttt{/proc/diskstats} every $5$\,s.
+  \caption[Device-level write volume at $W=5$]{Device-level write volume at $W=5$, taken from \texttt{/proc/diskstats} every $5$\,s.
   Both systems read almost nothing from the device, because neither runs under memory pressure.
   The in-memory configuration writes nothing by construction.
   Each figure covers the first $72.8$ minutes of its run, the span over which both systems were sampled, so the volumes compare directly.
@@ -182,7 +184,7 @@ The writers stall during the fourth and fifth passes, which account for $31.6\%$
 \begin{figure}[!htb]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_forced_vs_reuse.pdf}
-  \caption{Writer throughput at $W=25$ under the two policies: the top shows taking a checkpoint before each analytics pass, and the bottom shows using the latest checkpoint produced by \wt{} for each pass.
+  \caption[Writer throughput at $W=25$: forced vs.\ reused checkpoints]{Writer throughput at $W=25$ under the two policies: the top shows taking a checkpoint before each analytics pass, and the bottom shows using the latest checkpoint produced by \wt{} for each pass.
   The x axes for the two graphs are identical, but the top configuration did not finish within the $1{,}500$ seconds of that axis.
   Both runs perform five analytics passes.
   The blue bands mark a $12$\,s pause between passes (described below), which applies only when passes reuse \wt{}'s latest checkpoint; it therefore appears in the bottom panel and not the top.
@@ -238,7 +240,7 @@ At $W=25$, \project{} retains only $11.8\%$ of its own pre-analytics throughput 
     \caption{$W=25$}
     \label{fig:concurrent-collapse:w25}
   \end{subfigure}
-  \caption{Writer throughput across twenty analytics passes with a $10$\,s checkpoint gap.
+  \caption[Writer throughput across twenty analytics passes]{Writer throughput across twenty analytics passes with a $10$\,s checkpoint gap.
   The two panels share a time axis but not a throughput scale.
   (a)~With $W=5$, the first six passes retain between $67$ and $83\%$ of the pre-analytics throughput mean.
   From the seventh pass onwards, throughput exceeds $27\%$ of the pre-analytics mean only once, and in five of the last fourteen passes, writer throughput drops to zero.
@@ -275,7 +277,7 @@ The stalls begin about halfway through the analytics window and lengthen from th
 \begin{figure}[!htb]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_dirty.pdf}
-  \caption{Update bytes at $W=5$, plotted over time.
+  \caption[Update bytes over time at $W=5$]{Update bytes at $W=5$, plotted over time.
   The horizontal line marks \texttt{eviction\_updates\_trigger}, the level at which \wt{} conscripts writer threads into eviction.
   The gray bands mark when a checkpoint is running.
   The curve climbs inside each band, where the checkpoint prevents eviction, and drains between bands; that alternation produces the sawtooth.
@@ -289,7 +291,7 @@ The stalls begin about halfway through the analytics window and lengthen from th
 \begin{figure}[!htb]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/concurrent_throughput_ckpt10_full.pdf}
-  \caption{Writer throughput over time at $W=5$ for the \project{} run with a $10$\,s checkpoint gap in \autoref{tab:concurrent-spaced}, on the same axes as \autoref{fig:concurrent-throughput}.
+  \caption[Writer throughput over time at $W=5$, $10$\,s checkpoint gap]{Writer throughput over time at $W=5$ for the \project{} run with a $10$\,s checkpoint gap in \autoref{tab:concurrent-spaced}, on the same axes as \autoref{fig:concurrent-throughput}.
   The oscillation holds for the first half-hour of the analytics window, after which the troughs flatten at exactly zero and those flat stretches lengthen.
   The blue bands mark the $12$\,s pause between passes of \autoref{sec:eval:dynamic:concurrent:forced}; this run used it, and neither run of \autoref{fig:concurrent-throughput} did.}
   \label{fig:concurrent-ckpt10}
@@ -315,7 +317,7 @@ At $134$\,GiB, dirty data approaches the $160$\,GiB \texttt{eviction\_dirty\_tri
   $400$\,GiB           & none     & none               & 92.8\,\% & 134\,GiB \\
   \bottomrule
   \end{tabular}
-  \caption{A pair of $W=25$ runs differing only in \texttt{eviction\_updates\_trigger}.
+  \caption[Effect of \texttt{eviction\_updates\_trigger} at $W=25$]{A pair of $W=25$ runs differing only in \texttt{eviction\_updates\_trigger}.
   Raising the threshold removes the stalls, because the writers are no longer conscripted into eviction, but it does not touch the cause: a checkpoint still occupies $95\%$ of the time in the $400$\,GiB run, and for all of it eviction of the edge table's dirty pages is forbidden, so dirty data grows unchecked instead of holding near its previous level.}
   \label{tab:concurrent-trigger}
 \end{table}

@@ -147,7 +147,7 @@ The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and Ar
     Delete eprop & 14.34 & 1.51 & 0.142 & 0.009 & 89.5 & 9.6 & 0.9 \\
     \bottomrule
   \end{tabular*}
-  \caption{CRUD overhead decomposition on LDBC for Neo4j and ArangoDB.
+  \caption[CRUD overhead decomposition for Neo4j and ArangoDB]{CRUD overhead decomposition on LDBC for Neo4j and ArangoDB.
     TP = the artifact's TinkerPop measurement, one operation per fresh container, so it includes both cold-start and query processing costs; Native = single-shot native query (Cypher, AQL) on a warm server; Batch/op = per-operation cost computed from a batch of 1{,}000 operations; FG = \project{} Adjacency~List.
     The TP, Native, and Engine columns show each layer's share of the total gap (TP $-$ FG) as a percentage.}
   \label{tab:crud-overhead}
@@ -157,7 +157,7 @@ The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and Ar
 \begin{figure}[h!]
   \centering
   \includegraphics[width=0.85\columnwidth]{property/property_crud.pdf}
-  \caption{Property CRUD latency (ms, log scale) on LDBC and Freebase.
+  \caption[Property CRUD latency on LDBC and Freebase]{Property CRUD latency (ms, log scale) on LDBC and Freebase.
     Baseline measurements run one operation per fresh container, and so the include cold-start costs that the harness never amortizes; AsterDB's property writes go to an in-memory map and never reach its storage engine.
     \autoref{tab:crud-overhead} separates these costs from engine performance.
     Property search narrows the gap as scan work outweighs overhead.}

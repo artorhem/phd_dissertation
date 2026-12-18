@@ -36,7 +36,7 @@ This is analogous to the asynchronous commit protocol commonly used by databases
   \textsc{none}     & no  & no  & the entire run \\
   \bottomrule
   \end{tabular}
-  \caption{The four configurations, ordered from the one that loses the least on a crash (\textsc{wal-ckpt}) to the one that loses the most (\textsc{none}). The two mechanisms are independent, so this is a $2\times2$ cross rather than a chain of removals. \textsc{wal-ckpt} loses less data on a crash than \textsc{wal} despite the same commit behavior, because a checkpoint forces a synchronous flush of the log in addition to writing the data files.
+  \caption[The four durability configurations]{The four configurations, ordered from the one that loses the least on a crash (\textsc{wal-ckpt}) to the one that loses the most (\textsc{none}). The two mechanisms are independent, so this is a $2\times2$ cross rather than a chain of removals. \textsc{wal-ckpt} loses less data on a crash than \textsc{wal} despite the same commit behavior, because a checkpoint forces a synchronous flush of the log in addition to writing the data files.
   \textsc{none} is the configuration used for the ingest and post-ingestion analytics results elsewhere in this chapter; the concurrent experiments use \textsc{ckpt}.}
   \label{tab:durability-configs}
 \end{table}

@@ -426,7 +426,7 @@ A finer-grained breakdown that isolates cursor traversal, deserialization, and c
   & & EC &    18.3 &    305\,M &   147 &     179 & 11{,}914\,M &  53\,M \\
 \bottomrule
 \end{tabular}
-\caption{Execution time and \wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence), both with 28 threads. \code{next()} counts calls to \code{cursor->next()}, which advances to the next record in the B-tree leaf page; \code{seek()} counts calls to \code{cursor->search\_near()}, which positions the cursor at a requested key.
+\caption[Execution time and cursor call counts for PageRank and WCC]{Execution time and \wt{} cursor call counts for PageRank (10 iterations) and connected components (\ac{WCC}, to convergence), both with 28 threads. \code{next()} counts calls to \code{cursor->next()}, which advances to the next record in the B-tree leaf page; \code{seek()} counts calls to \code{cursor->search\_near()}, which positions the cursor at a requested key.
 The vertex-centric Shiloach--Vishkin algorithm converges in 3 iterations; the edge-centric label propagation variant converges in 5.
 M~denotes millions. VC = vertex-centric, EC = edge-centric.}
 \label{tab:ec_vc_cursors}
@@ -505,7 +505,7 @@ All runs use 28 threads with \code{EDGE\_AWARE} partitioning.
   & EdgeKey  & 38.2 & 1{,}963\,M & 93\% &  1\% &  6\% \\
 \bottomrule
 \end{tabular}
-\caption{Wall-clock breakdown of a single vertex-centric PageRank iteration (28 threads, \code{EDGE\_AWARE} partitioning).
+\caption[Wall-clock breakdown of a PageRank iteration]{Wall-clock breakdown of a single vertex-centric PageRank iteration (28 threads, \code{EDGE\_AWARE} partitioning).
 Cursor: B-tree \texttt{cursor->next()} traversal; Deser.: \project{}'s deserialization layer (\texttt{record\_to\_adjlist} for the adjacency list, edge-entry reconstruction for EdgeKey); Compute: score accumulation and update.
 Initial cursor positioning accounts for $<\!0.1\%$ in all cases and is omitted.}
 \label{tab:pr_breakdown}
