@@ -187,6 +187,11 @@ EdgeKey stores each edge as its own B-tree row, so its insert cost does not grow
 KùzuDB, which cannot batch its writes, takes $6$--$9$\,ms across all four operations.
 NeuG takes ${\sim}1.8$\,s per write (${\sim}2{,}500\times$ slower): each write carries a unique ID, which defeats the query plan cache that its reads rely on.
 
+\textbf{Takeaway.}
+\project{} is the fastest system on point queries, aggregates, short traversals (X3, IC-9-1hop), and writes.
+NeuG is faster on IC-3's 2-hop expansion and KùzuDB on the BI scans, because \project{} issues a B-tree cursor operation for every neighbor list or row, while NeuG scans an in-memory CSR and KùzuDB processes column batches.
+The fastest \project{} configuration varies by query: Adjacency~List with embedded properties for point queries and aggregates, columnar properties for traversals that read one property per hop and for scans, and EdgeKey for writes that add edges to high-degree vertices.
+
 \section{Embedded vs.\ Columnar Tradeoff}
 \label{sec:eval:emb-vs-col}
 
@@ -223,21 +228,21 @@ We now turn from queries to whole-graph iterative algorithms, run on cit-Patents
     FG:AdjList & \textbf{0.32} & \textbf{1.67} & \textbf{0.32} & \textbf{0.02} & 0.23 \\
     FG:EdgeKey & 9.60 & 3.24 & 1.03 & 0.02 & 0.29 \\
     AsterDB & 908.53 & 626.14 & 2{,}219.91 & 0.34 & 0.06 \\
-    Neo4j & 428.73 & 652.04 & 998.41 & 0.41 & 0.13 \\
+    Neo4j & 428.73\textsuperscript{$\star$} & 652.04 & 998.41 & 0.41 & 0.13 \\
     ArangoDB & t/o & t/o & t/o & 0.03 & \textbf{0.03} \\
     OrientDB & 2{,}559.81 & 4{,}750.27 & t/o & 0.22 & 0.06 \\
     PostgreSQL & t/o & t/o & t/o & 11.26 & 11.45 \\
     JanusGraph & t/o & t/o & t/o & 0.11 & 0.10 \\
     \bottomrule
   \end{tabular*}
-  \caption{Graph algorithm runtimes (s) on cit-Patents. PR, CDLP, WCC are full-graph iterative; BFS, SP are single-pair. t/o~=~exceeded the 2\,h timeout. FG~=~\project{}.}
+  \caption{Graph algorithm runtimes (s) on cit-Patents. PR, CDLP, WCC are full-graph iterative; BFS, SP are single-pair. t/o~=~exceeded the 2\,h timeout. FG~=~\project{}. $\star$~Of Neo4j's 429\,s, 50\% is Gremlin framework and index-resolution overhead; the storage-engine residue (${\approx}239$\,s) is still ${\approx}700\times$ slower than \project{} (see text).}
   \label{tab:graph-algorithms}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \autoref{tab:graph-algorithms} reports algorithm runtimes.
 PageRank (PR), community detection (CDLP), and weakly-connected components (WCC) are full-graph iterative algorithms; BFS and shortest path (SP) are single-pair traversals matching the Gremlin baselines.
-\project{} Adjacency~List completes PageRank in 0.3\,s, more than a $1000\times$ faster than Neo4j (429\,s) and nearly $8000\times$ faster than OrientDB (2{,}560\,s).
+\project{} Adjacency~List completes PageRank in 0.3\,s, more than a $1000\times$ faster than Neo4j (429\,s) and nearly $8000\times$ faster than OrientDB (2{,}560\,s); we decompose this gap below, finding that query-layer overhead accounts for less than half of Neo4j's time, leaving a ${\approx}700\times$ gap at the storage-engine level alone.
 WCC finishes in 0.3\,s vs.\ Neo4j's 998\,s ($\approx 3000\times$); this margin is similar to the performance the AsterDB paper reports when comparing to graph processing systems~\cite{moAsterEnhancingLSMstructures2025}.
 These systems target OLTP queries and defer analytics to a specialized graph processing system produced by an ETL pipeline. \project{} eliminates this step without sacrificing query performance.
 ArangoDB and JanusGraph exceed the 2-hour timeout on all iterative algorithms but complete the single-pair traversals quickly (BFS in 30 to 100\,ms, SP in 30 to 110\,ms) where their native shortest-path implementations apply.
