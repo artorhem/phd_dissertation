@@ -4,9 +4,9 @@
 Every experiment so far separates writing from reading.
 Experiments in \autoref{sec:eval:dynamic:analytics} ingest the graph before running analytics on it.
 This section explores system behavior when we run both at once, which is the workload that tests \project{}'s central design decision most directly.
-\project{} gives an analytics pass a consistent view of the graph by running it on a checkpoint, so that every kernel in the pass traverses the same graph independent of how much the writers simultaneously change it.
-Producing that checkpoint means writing out the B-trees that hold the graph while the writers keep modifying those same trees.
-The two workloads contend on every tree they share, and how much they contend follows from how a layout distributes the graph across B-trees.
+\project{} gives an analytics pass a consistent view of the graph by running it on a checkpoint, so that every algorithm in the pass traverses the same graph independent of how much the writers simultaneously change it.
+In \wt{}, producing that checkpoint means writing a copy of every dirty page in the graph's B-trees to disk while the pages stay in memory and the writers keep modifying them.
+While a checkpoint runs, \wt{} does not evict dirty pages from the tree it is writing (\autoref{sec:eval:dynamic:concurrent:mechanism}), so the two workloads contend on every tree they share, and how much they contend follows from how a layout distributes the graph across B-trees.
 EdgeKey, the layout we measure here, keeps the whole graph in a single edge table (two for an undirected graph).
 
 \subsection{Workload and metrics}
