@@ -21,7 +21,7 @@ Iostat traces (\autoref{fig:iostat-read-bw}) show constant disk I/O, confirming 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{fig/ooc/flexograph_ooc_results.pdf}
-  \caption{Out-of-core graph analytics. Solid bars show the combined execution time of PageRank and CC; hatched bars show preprocessing time. Each panel has its own linear y-axis. Preprocessing accounts for up to half of Blaze's total time. GraphChi timed out on graph500-30 and twitter-mpi (N/A). \textbf{Blaze's graph500-30 bar includes PageRank only.}}
+  \caption{Out-of-core graph analytics. Solid bars show the combined execution time of PageRank and CC; hatched bars show preprocessing time. Each panel has its own linear y-axis. Preprocessing accounts for 29\% to 57\% of Blaze's total time. GraphChi timed out on graph500-30 and twitter-mpi (N/A).}
   \label{fig:ooc-results}
 \end{figure}
 
