@@ -2,11 +2,14 @@
 \section{Property Graph Queries}
 \label{sec:eval:property}
 
-We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite of structural and property graph workloads comparing seven graph storage systems: Neo4j (v3.2), ArangoDB (v2.8), JanusGraph (v1.0), OrientDB (v2.2), PostgreSQL (v9.6, via SQLG), NebulaGraph (v3.8), and AsterDB.
+We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite of structural and property graph workloads comparing seven graph storage systems: Neo4j (v2.3.3), ArangoDB (v2.8), JanusGraph (v1.0), OrientDB (v2.2), PostgreSQL (v9.6, via SQLG), NebulaGraph (v3.8), and AsterDB.
+% Neo4j version: the TinkerPop experiments run 2.3.3 embedded (gremlin-neo4j-tp3);
+% LDBC runs 5.26.0; the native CRUD columns now use the 2.3.3 Core API (see neo4j_version_mismatch.md).
+The artifact's TinkerPop provider runs Neo4j 2.3.3 embedded in the Gremlin Console process, the only version for which the provider exists; for the LDBC queries (\autoref{sec:eval:property-ldbc}), we use a current release, Neo4j 5.26.0, run as a server and accessed through Cypher over Bolt.
 The AsterDB artifact uses Apache TinkerPop's Gremlin traversal language~\cite{apachetinkerpop} as a uniform query interface: each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 The uniform interface comes at a cost that the artifact does not take into account and that we quantify in \autoref{sec:eval:microbenchmarks}. The TinkerPop query layer and the harness configuration together dominate the reported property mutation latencies.
 \project{} bypasses this layer entirely, running all benchmarks through its native C++ API.
-We also measure Neo4j and ArangoDB through their native query languages, without this layer, on the property mutations in \autoref{tab:crud-overhead} and on all LDBC queries in \autoref{sec:eval:property-ldbc}.
+We also measure Neo4j and ArangoDB through their native interfaces, without this layer, on the property mutations in \autoref{tab:crud-overhead} and on all LDBC queries in \autoref{sec:eval:property-ldbc}.
 We evaluate \project{}'s property graph capabilities in three experiments of increasing scope.
 First, we measure individual structural and property operations in isolation~(\autoref{sec:eval:microbenchmarks}).
 Second, we benchmark 14 composite queries that combine structural traversal with property access, derived from the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} at scale factor~30~(\autoref{sec:eval:property-ldbc}).
@@ -20,7 +23,7 @@ Third, we run iterative algorithms on the full cit-Patents graph and compare \pr
 \label{sec:eval:property-ldbc}
 
 The microbenchmarks above isolate individual primitives; we now examine how those primitives compose under realistic query workloads.
-We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to KùzuDB (v0.11.3)~\cite{feng2023kuzu} (Cypher, embedded columnar), Neo4j (Cypher), ArangoDB (AQL), and NeuG (v0.1.1)~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
+We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to KùzuDB (v0.11.3)~\cite{feng2023kuzu} (Cypher, embedded columnar), Neo4j (Cypher), ArangoDB (AQL), and NeuG (v0.1.0)~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
 We exclude AsterDB from this comparison: although its RocksDB backend persists structural data, its Gremlin bridge keeps vertex properties in an in-memory map that is never populated from storage, so property reads return null and property writes never reach storage; additionally, all edges are stored under a single default label, preventing label-filtered traversals.
 
 % We run 10~queries derived from the LDBC SNB specification, organized into four categories (\autoref{tab:ldbc-queries}).
@@ -184,8 +187,11 @@ With batched execution, ArangoDB is the fastest baseline on writes, completing W
 On Adjacency~List, W1 and W3 take $0.73$\,ms and $65$\,ms, because the cost of adding an edge grows with the in-degree of its destination.
 In a profiling run, the \textsc{hasInterest} edge to W1's Tag ($299$\,K in-edges) accounts for $0.72$ of W1's $0.76$\,ms, and the \textsc{isLocatedIn} edge to W3's Country ($12.5$\,M in-edges) accounts for $64$ of W3's $65$\,ms; with low-degree destinations, W1 takes $0.071$\,ms and W3 takes $0.76$\,ms.
 EdgeKey stores each edge as its own B-tree row, so its insert cost does not grow with degree; ArangoDB and Neo4j achieve the same with per-node adjacency structures that make an append constant-time regardless of degree.
-KùzuDB, which cannot batch its writes, takes $6$--$9$\,ms across all four operations.
-NeuG takes ${\sim}1.8$\,s per write (${\sim}2{,}500\times$ slower): each write carries a unique ID, which defeats the query plan cache that its reads rely on.
+% Margo (email): these write times include per-query overhead; dropped the
+% overhead-inclusive 2,500x multiplier.
+KùzuDB's and NeuG's write times include per-query parsing and planning, because neither system can batch its writes.
+KùzuDB takes $6$--$9$\,ms across all four operations.
+NeuG takes ${\sim}1.8$\,s per write: each write carries a unique ID, which defeats the query plan cache that its reads rely on.
 
 \textbf{Takeaway.}
 \project{} is the fastest system on point queries, aggregates, short traversals (X3, IC-9-1hop), and writes.
@@ -235,15 +241,22 @@ We now turn from queries to whole-graph iterative algorithms, run on cit-Patents
     JanusGraph & t/o & t/o & t/o & 0.11 & 0.10 \\
     \bottomrule
   \end{tabular*}
-  \caption{Graph algorithm runtimes (s) on cit-Patents. PR, CDLP, WCC are full-graph iterative; BFS, SP are single-pair. t/o~=~exceeded the 2\,h timeout. FG~=~\project{}. $\star$~Of Neo4j's 429\,s, 50\% is Gremlin framework and index-resolution overhead; the storage-engine residue (${\approx}239$\,s) is still ${\approx}700\times$ slower than \project{} (see text).}
+  \caption{Graph algorithm runtimes (s) on cit-Patents. PR, CDLP, WCC are full-graph iterative; BFS, SP are single-pair. t/o~=~exceeded the 2\,h timeout. FG~=~\project{}. All baselines run through TinkerPop. $\star$~Of Neo4j's 429\,s, 50\% is Gremlin framework and index-resolution overhead; the storage-engine residue (${\approx}213$\,s) is still ${\approx}700\times$ slower than \project{} (see text).}
   \label{tab:graph-algorithms}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \autoref{tab:graph-algorithms} reports algorithm runtimes.
 PageRank (PR), community detection (CDLP), and weakly-connected components (WCC) are full-graph iterative algorithms; BFS and shortest path (SP) are single-pair traversals matching the Gremlin baselines.
-\project{} Adjacency~List completes PageRank in 0.3\,s, more than a $1000\times$ faster than Neo4j (429\,s) and nearly $8000\times$ faster than OrientDB (2{,}560\,s); we decompose this gap below, finding that query-layer overhead accounts for less than half of Neo4j's time, leaving a ${\approx}700\times$ gap at the storage-engine level alone.
-WCC finishes in 0.3\,s vs.\ Neo4j's 998\,s ($\approx 3000\times$); this margin is similar to the performance the AsterDB paper reports when comparing to graph processing systems~\cite{moAsterEnhancingLSMstructures2025}.
+% Margo (email): lead with the engine-level gap (~700x after removing Gremlin and
+% index-resolution overhead) instead of the overhead-inclusive 1000x/8000x/3000x.
+% Undecomposed TinkerPop results are reported as raw times and labelled as such.
+On PageRank, \project{} Adjacency~List is ${\approx}700\times$ faster than Neo4j's storage engine.
+\project{} takes 0.3\,s and Neo4j takes 429\,s.
+We show below that half of Neo4j's time is Gremlin framework and index-resolution overhead.
+The other baseline results include this overhead; we decomposed only Neo4j's PageRank.
+OrientDB takes 2{,}560\,s on PageRank, and Neo4j takes 998\,s on WCC, which \project{} completes in 0.3\,s.
+The WCC margin is similar to what the AsterDB paper reports when comparing to graph processing systems~\cite{moAsterEnhancingLSMstructures2025}.
 These systems target OLTP queries and defer analytics to a specialized graph processing system produced by an ETL pipeline. \project{} eliminates this step without sacrificing query performance.
 ArangoDB and JanusGraph exceed the 2-hour timeout on all iterative algorithms but complete the single-pair traversals quickly (BFS in 30 to 100\,ms, SP in 30 to 110\,ms) where their native shortest-path implementations apply.
 PostgreSQL also times out on all iterative algorithms and takes $\approx$11\,s for the single-pair traversals.

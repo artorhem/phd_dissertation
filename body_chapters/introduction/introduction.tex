@@ -119,7 +119,9 @@ Rather than building a custom storage engine, \project{} is built on the \wt{}~\
 \project{} encodes two analytics-friendly structural layouts (adjacency lists and a \acf{CSR} approximation) as sorted key ranges in \wt{}, producing sequential scan performance for analytics.
 It extends these layouts with a typed property storage layer supporting both embedded and columnar modes.
 \project{} eliminates the preprocessing step that other systems require before running analytics; its persistent layouts are ready for analysis at all times.
-Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.69\,M edges/sec on the write-optimized layout (\autoref{fig:dynamic-scaling}), while property-mutation latencies are three to four orders of magnitude lower than those of Neo4j~\cite{neo4j} and JanusGraph~\cite{janusgraph}.
+% Margo (email) + Neo4j 2.3.3 rerun: LDBC (batched native) number instead of the
+% TinkerPop-path "three to four orders of magnitude" or a CRUD speedup.
+Insertion throughput scales near-linearly to 72 threads, sustaining up to 1.69\,M edges/sec on the write-optimized layout (\autoref{fig:dynamic-scaling}), and \project{} answers point-lookup and aggregate queries $6$--$15\times$ faster than Neo4j~\cite{neo4j}.
 Under concurrent ingest and analytics, \project{} retains $61\%$ of its write throughput and sustains $1.45\times$ the absolute throughput of LiveGraph, while providing crash-recoverable checkpoints.
 
 The \ac{API} provides read-only snapshot iterators over neighborhoods and properties to express analytics tasks.
@@ -136,7 +138,8 @@ Our contributions lie in how the requirements of graph storage are mapped onto t
 \begin{itemize}
   \item The design of \project{}, a hybrid graph database built on \wt{}, that unifies OLTP and OLAP graph workloads in a single persistent store without ETL or preprocessing.
   \item An analysis of analytics-friendly data layouts and a demonstration of how adjacency-list and CSR-like representations can be encoded as sorted key ranges in a key-value store to preserve scan locality.
-  \item A typed property storage layer with embedded and columnar modes that achieves property-mutation latencies three to four orders of magnitude lower than that of Neo4j, JanusGraph, and ArangoDB.
+  % Margo (email) + Neo4j 2.3.3 rerun: LDBC numbers, see Chapter 9.
+  \item A typed property storage layer with embedded and columnar modes that answers point-lookup and aggregate queries $6$--$15\times$ faster than Neo4j.
   \item Efficient, read-only neighborhood iterators on graph snapshots, with a flexible partitioning strategy that splits work between threads by vertex count or edge count.
   \item A controlled study of the coupling between physical representation and computation model.
   Because \project{} stores both representations behind a single API, we run vertex-centric and edge-centric implementations of the same algorithms over both layouts on one storage engine, isolating representation as the only variable.
