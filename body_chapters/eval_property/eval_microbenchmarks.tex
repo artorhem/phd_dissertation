@@ -95,7 +95,7 @@ With commits batched, a property mutation in Neo4j through its Java Core API tak
 Through batched AQL, ArangoDB takes 19--23\,$\mu$s on vertex properties and 142--146\,$\mu$s on edge properties, $2$--$3\times$ and $11$--$16\times$ the cost of \project{}.
 These comparisons are conservative for \project{}, because each \project{} mutation runs in its own \wt{} transaction.
 
-If we use the AsterDB artifact's TinkerPop path (\autoref{fig:property-crud}), hwoever, the gaps grow to three to four orders of magnitude: on LDBC, \project{} completes a vertex property update in ${\sim}$10\,$\mu$s, compared to 47\,ms for Neo4j, 24\,ms for ArangoDB, and 106\,ms for JanusGraph.
+Through the AsterDB artifact's TinkerPop path (\autoref{fig:property-crud}), however, the gaps grow to three to four orders of magnitude: on LDBC, \project{} completes a vertex property update in ${\sim}$10\,$\mu$s, compared to 47\,ms for Neo4j, 24\,ms for ArangoDB, and 106\,ms for JanusGraph.
 Most of this difference comes from the TinkerPop path and the harness, not from the baselines' storage engines.
 The decomposition that follows separates the costs.
 
