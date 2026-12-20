@@ -16,7 +16,7 @@ The measurements below show that the machinery costs little, so the ingest gap m
 
 \wt{} exposes two independent persistence mechanisms, a write-ahead log and periodic checkpointing; each is a binary decision producing the four configurations in \autoref{tab:durability-configs}, ordered by the strength of the guarantee each provides.
 
-\project{} commits with \wt{}'s \texttt{sync=off}: a commit copies its log records into an in-memory log buffer and returns without waiting for them to reach disk.
+\project{} commits with \wt{}'s \texttt{sync=off}, in which a commit copies its log records into an in-memory log buffer and returns without waiting for them to reach disk.
 \wt{} writes the buffer to the file system when it fills (256\,KiB) or when a background thread flushes it, but calls \texttt{fsync} on the log only when it switches to a new log file and at every checkpoint~\cite{WiredTigerDocumentation}.
 A crash loses a \emph{bounded} suffix of recent commits rather than the whole run.
 This is analogous to the asynchronous commit protocol commonly used by databases such as PostgreSQL~\cite{asyncCommit}; it is also known as delayed durability~\cite{mssqlDelayedDurability} or relaxed durability.
@@ -43,7 +43,7 @@ This is analogous to the asynchronous commit protocol commonly used by databases
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \textsc{wal} is ranked above \textsc{ckpt}, because in our workload \wt{} syncs the log far more often than it completes checkpoints.
-A log rotation and a completed checkpoint each reset the exposure window: a crash immediately after either loses almost nothing, and the exposure then grows until the next one.
+A log rotation and a completed checkpoint each reset the exposure window; a crash immediately after either loses almost nothing, and the exposure then grows until the next one.
 Log files rotate when they fill; with the $100$\,MB default log file size and the ${\sim}133$\,MB/s rate at which this ingest writes to the log, log rotation occurs every $0.8$\,s, while each checkpoint takes tens of seconds early in the ingest and several minutes by its end.
 \textsc{wal}'s relatively small log file size means that log records reach disk at regular, short intervals; \textsc{ckpt}s take considerably longer and their duration increases as the graph grows.
 

@@ -9,6 +9,7 @@ The artifact's TinkerPop provider runs Neo4j 2.3.3 embedded in the Gremlin Conso
 The AsterDB artifact uses Apache TinkerPop's Gremlin traversal language~\cite{apachetinkerpop} as a uniform query interface: each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 The uniform interface comes at a cost that the artifact does not take into account and that we quantify in \autoref{sec:eval:microbenchmarks}. The TinkerPop query layer and the harness configuration together dominate the reported property mutation latencies.
 \project{} bypasses this layer entirely, running all benchmarks through its native C++ API.
+
 We also measure Neo4j and ArangoDB through their native interfaces, without this layer, on the property mutations in \autoref{tab:crud-overhead} and on all LDBC queries in \autoref{sec:eval:property-ldbc}.
 We evaluate \project{}'s property graph capabilities in three experiments of increasing scope.
 First, we measure individual structural and property operations in isolation~(\autoref{sec:eval:microbenchmarks}).

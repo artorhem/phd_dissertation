@@ -117,11 +117,11 @@ Each operation runs in two modes: single-shot (one operation per commit) and bat
 \autoref{tab:crud-overhead} reports all six mutations for both systems.
 On Neo4j, measuring the same mutation on the warm native path drops vertex property update latency from 46.68\,ms to 1.54\,ms, a $30\times$ reduction that accounts for 97\% of the total gap.
 The same TinkerPop traversal in a warm JVM takes 1.94\,ms, so this reduction comes from the cold-start harness, not from TinkerPop.
-Batching further amortizes the commit, which forces Neo4j's transaction log to disk, reducing per-operation cost to 0.008\,ms; \project{} reaches 0.011\,ms.
+Batching further amortizes the commit, which forces Neo4j's transaction log to disk, reducing per-operation cost to 0.008\,ms compared to \project{}'s 0.011\,ms.
 Through Neo4j's embedded Cypher interface with the same batching, a mutation takes 8--12\,$\mu$s (\autoref{app:neo4j-interfaces}).
 Across both systems, the TinkerPop path and its cold-start costs together account for 92--97\% of the gap on insert and update operations.
 Neo4j's deletes show a smaller share (54--76\%), because its TinkerPop delete path already runs faster (3.7--7.2\,ms), leaving the commit to dominate the remainder; ArangoDB's deletes retain a high share (77--90\%).
-With batched commits, Neo4j's storage engine takes 7--11\,$\mu$s per property mutation, comparable to \project{} and far from the $4{,}000\times$ gap that the artifact's TinkerPop path reports.
+With batched commits, Neo4j's storage engine takes 7--11\,$\mu$s per property mutation, comparable to  that of \project{} and far from the $4{,}000\times$ gap that the artifact's TinkerPop path reports.
 ArangoDB shows the same pattern: native AQL reduces vertex property update latency from 23.86\,ms to 1.64\,ms ($15\times$), with the TinkerPop path accounting for 93\% of the gap.
 
 For OrientDB and PostgreSQL, the benchmark artifact does not expose a native-API path, so we cannot perform the same decomposition; JanusGraph's native API is TinkerPop itself, leaving no layer to remove.
@@ -131,7 +131,7 @@ For OrientDB and PostgreSQL, the benchmark artifact does not expose a native-API
 Subsequent claims about engine-level performance use the batched native comparison.
 \autoref{fig:property-crud} reports the artifact's single-operation-per-container path, so its baseline figures represent an upper bound on each system's engine-level gap rather than a direct measurement of it.
 \autoref{tab:structural-ops} presents performance of pre-warmed systems.
-It is overly conservative with respect to \project{} as it represents batched operations (commits every 10{,}000 operations) while numbers for \project{} represent commits on every individual update.
+It is overly conservative with respect to \project{}, as it represents batched operations (commits every 10{,}000 operations) while numbers for \project{} represent commits on every individual update.
 Both subsequent experiments measure the baselines on a native path.
 The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and ArangoDB through their native query languages with per-request overhead amortized by batching, and the graph algorithm comparison (\autoref{sec:eval:property-graphalytics}) quantifies the TinkerPop overhead and reports the residual gap.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -164,7 +164,7 @@ The LDBC query workload (\autoref{sec:eval:property-ldbc}) executes Neo4j and Ar
   \caption[CRUD overhead decomposition for Neo4j and ArangoDB]{CRUD overhead decomposition on LDBC for Neo4j and ArangoDB.
     TP = the artifact's TinkerPop measurement, one operation per fresh container, so it includes both cold-start and query processing costs; Native = single-shot native interface (Neo4j's Java Core API, AQL) on a warm system; Batch/op = per-operation cost computed from a batch of 1{,}000 operations; FG = \project{} Adjacency~List.
     All columns use Neo4j 2.3.3 and ArangoDB 2.8.11.
-    The TP, Native, and Engine columns show each layer's share of the total gap (TP $-$ FG) as a percentage.}
+    The three columns under overhead (TP, Native, and Engine) show how much each layer contributes to the total gap (TP $-$ FG), as a percentage.}
   \label{tab:crud-overhead}
 \end{table}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

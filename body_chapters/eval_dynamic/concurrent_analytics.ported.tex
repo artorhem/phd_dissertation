@@ -61,7 +61,7 @@ We compute retention against the writer throughput before analytics starts, i.e.
 Recall that checkpoints run throughout this experiment, so the baseline already includes their cost, and the drop in throughput is what analytics causes.
 LiveGraph never checkpoints and still loses $30\%$, so most of that drop is inherent to running analytics alongside writers rather than a cost of checkpointing.
 \project{} is faster in absolute terms at this operating point, sustaining $269$\,K\,ops/s compared to LiveGraph's $161$\,K\,ops/s before analytics, and $164$\,K\,ops/s compared to $113$ during analytics.
-\project{} also produces a persistent final database, while LiveGraph, which in this experiment keeps the graph in anonymous memory, writes nothing to disk; \autoref{sec:eval:dynamic:concurrent:io} evaluates its file-backed mode.
+\project{} also produces a persistent final database, while LiveGraph, which keeps the graph in anonymous memory during this experiment, writes nothing to disk; \autoref{sec:eval:dynamic:concurrent:io} evaluates its file-backed mode.
 
 \project{}'s analytics passes reuse checkpoints under this setting.
 \autoref{tab:concurrent-spaced} reports $129$ passes over the analytics window; those passes read only $15$ distinct checkpoints, so about nine passes share each one.
@@ -187,7 +187,7 @@ The writers stall during the fourth and fifth passes, which account for $31.6\%$
   \caption[Writer throughput at $W=25$: forced vs.\ reused checkpoints]{Writer throughput at $W=25$ under the two policies: the top shows taking a checkpoint before each analytics pass, and the bottom shows using the latest checkpoint produced by \wt{} for each pass.
   The x axes for the two graphs are identical, but the top configuration did not finish within the $1{,}500$ seconds of that axis.
   Both runs perform five analytics passes.
-  The blue bands mark a $12$\,s pause between passes (described below), which applies only when passes reuse \wt{}'s latest checkpoint; it therefore appears in the bottom panel and not the top.
+  The blue bands mark a $12$\,s pause between passes (described below), which applies only when passes reuse \wt{}'s latest checkpoint, so  they appear only in the bottom panel.
   The configuration that reuses \wt{}'s latest checkpoint (bottom) completes all five passes by $546$ seconds.
   The configuration that forces a checkpoint before each analytics pass (top) is still in its first pass at that point and in its third where the figure ends.
   These explicit checkpoints reduce writer throughput to a mean of $290$\,K\,ops/s in the first pass and $95$\,K\,ops/s in the second, and the throughput recoveries between checkpoints are the only windows in which the writers make progress.
@@ -198,7 +198,7 @@ The writers stall during the fourth and fifth passes, which account for $31.6\%$
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-Reuse has a cost of its own: a pass can read the same checkpoint as the pass before it, because \wt{} has not yet finished a new one.
+Reuse has a cost of its own: a pass can read the same checkpoint as the pass before it, because \wt{} has not yet finished a new checkpoint.
 To give \wt{} time to finish a new checkpoint, we paused the analytics threads for $12$\,s after each pass, before they opened the latest checkpoint (the blue bands in \autoref{fig:concurrent-ckpt10} and \autoref{fig:concurrent-collapse}).
 We chose $12$\,s expecting that one $10$\,s checkpoint gap plus a $2$\,s margin would be enough for a new checkpoint to finish.
 That assumption was wrong: as \autoref{sec:eval:dynamic:concurrent:setup} explains, the $10$\,s gap begins only after the previous checkpoint finishes, and in the run of \autoref{fig:concurrent-ckpt10} each checkpoint took $143$ to $366$\,s, so a new one finished only every few minutes.
@@ -258,8 +258,8 @@ Between the spikes throughput sits at zero, and over the whole window, the write
 
 A checkpoint runs as a snapshot-isolation transaction, so it writes only the updates committed before its snapshot~\cite{WiredTigerDocumentation}.
 While it runs, \wt{} does not evict dirty pages from the B-tree being checkpointed: evicting a dirty page writes it to a new location on disk and changes the address stored in its parent, and the checkpoint needs those addresses to stay fixed until it has written the whole tree.
-Updates the writers commit after the snapshot therefore stay in memory until the checkpoint finishes.
-EdgeKey stores the whole graph in one edge table (two for an undirected graph), so this rule prevents nearly all eviction of dirty pages, almost all of the time.
+Updates committed after the snapshot therefore stay in memory until the checkpoint finishes.
+EdgeKey stores the whole graph in one edge table (two for an undirected graph), so this rule prevents nearly all eviction of dirty pages for almost all of the benchmark runtime.
 In the twenty passes at $W=5$ of \autoref{fig:concurrent-collapse:w5}, a checkpoint is running for $96.8\%$ of the analytics window.
 A checkpoint's duration depends on how much dirty data it must write, not on how large the graph is.
 Once analytics begins, the log deletes edges about as quickly as it inserts them, so the graph's size changes by less than $0.5\%$ across the analytics window.

@@ -6,7 +6,7 @@ We create Docker containers for each system, restricting each to one NUMA node (
 For every system, we measure the preprocessing time to convert an edge list into the system's in-memory format.
 We then measure the total time to run the four graph kernels that all five systems implement: PageRank, Connected Components, BFS, and Betweenness Centrality.
 Running all four kernels after a single ingest minimizes the per-kernel ingest cost of the other systems.
-Users commonly run several kinds of graph computation, and connected components in particular often serves as a preprocessing step for other tasks~\cite{ubiquityLargeGraphsVLDB2017}.
+Users commonly run several kinds of graph computation, and connected components, in particular, often serves as a preprocessing step for other tasks~\cite{ubiquityLargeGraphsVLDB2017}.
 
 \autoref{fig:inmem-results} shows the results.
 For this experiment, we used the analytics-friendly adjacency list layout for \project{} and opened the \wt{} connection with \texttt{mmap\_all=true}, \texttt{cache=800GB}, mapping data files directly into the process address space with an 800\,GB cache, much larger than the working set for any analytics kernel.

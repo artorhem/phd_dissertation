@@ -25,7 +25,7 @@ One \texttt{START} statement per batch receives the 1{,}000 relationship IDs as 
 In single-commit mode, all three interfaces cost 1.4--1.9\,ms per operation, because the commit dominates.
 With commits batched, a mutation costs 7--11\,$\mu$s through the Core API, 8--12\,$\mu$s through Cypher, and 6--23\,$\mu$s through TinkerPop.
 TinkerPop adds the most on vertex properties and almost nothing on edge properties.
-\project{} takes 7--13\,$\mu$s per mutation with one transaction per operation, so the comparison in \autoref{tab:crud-overhead} holds whichever interface Neo4j uses.
+\project{} takes 7--13\,$\mu$s per mutation with one transaction per operation, so the comparison in \autoref{tab:crud-overhead} is indicative of actual performance, independent of which interface Neo4j uses.
 
 \begin{table}[h]
   \centering

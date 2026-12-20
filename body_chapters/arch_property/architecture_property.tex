@@ -396,7 +396,7 @@ The full class hierarchy and annotated code listings appear in \autoref{chap:app
 Loading the full LDBC SNB dataset into \project{} requires coordinating property writes with edge insertions and managing RAM for ID translation across vertex types.
 This section describes the property-aware bulk loader and explains how the storage decisions from the preceding sections constrain its pipeline.
 The loader is specific to the LDBC SNB schema.
-Its core mechanisms (deferred property writes, spool files, per-type ID translation, and conflict retries) apply to any property graph, but several steps encode knowledge of the dataset: Forum vertices load after Person because the Forum schema references Person IDs, the loader derives Person's \code{country\_id} by joining two place files, and it serializes Comment edge types because Comment vertices have high degree.
+Its core mechanisms (deferred property writes, spool files, per-type ID translation, and conflict retries) apply to any property graph, but several steps encode knowledge of the dataset: Forum vertices load after Person, because the Forum schema references Person IDs, the loader derives Person's \code{country\_id} by joining two place files, and it serializes Comment edge types because Comment vertices have high degree.
 Loading a different schema requires rewriting these steps.
 
 \subsection{The Ordering Constraint}
