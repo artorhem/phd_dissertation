@@ -8,7 +8,7 @@ We now examine how \project{} and \wt{} manage dirty data buildup in the cache.
 
 \wt{} governs cache pressure with a set of thresholds expressed as percentages of the configured cache size.
 Two are conventional: a \emph{target}, at which background eviction threads begin working, and a \emph{trigger}, above which application threads are conscripted into performing eviction on their own behalf before their operation can proceed.
-What makes the system difficult to reason about is that these thresholds exist in three parallel families, and two of the three are \emph{derived} rather than configured.
+What makes the system difficult to reason about is that these thresholds exist in three parallel families, and one of them, the \emph{updates} pair, is \emph{derived} rather than configured.
 \autoref{tab:wt-eviction-knobs} lists the three pairs, with the values \project{} uses beside \wt{}'s defaults.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -47,7 +47,7 @@ Raising the cache to 800\,GiB to keep the working set resident simultaneously mo
 The configuration that most closely emulates an in-memory system is therefore also the configuration that permits the largest possible backlog.
 
 \textbf{The thresholds that govern behavior in our experiments are derived, not explicitly set.}
-\wt{} exposes \texttt{dirty} thresholds to govern eviction: \texttt{evicton\_dirty\_target} and \texttt{eviction\_dirty\_trigger}. 
+\wt{} exposes \texttt{dirty} thresholds to govern eviction: \texttt{eviction\_dirty\_target} and \texttt{eviction\_dirty\_trigger}. 
 However, with \project{}'s settings, our experiment never reaches these limits.
 The \texttt{updates} thresholds, which represent the amount of data held in in-memory update structures rather than in reconciled page images, are set to half of the corresponding \texttt{dirty} thresholds.
 Under \project{}'s settings, \wt{}'s update-related eviction target is 340\,GiB and its update-related eviction trigger is 380\,GiB.

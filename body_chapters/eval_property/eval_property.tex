@@ -5,7 +5,7 @@
 We integrate \project{} into the AsterDB evaluation artifact~\cite{moAsterEnhancingLSMstructures2025}, a reproducible Docker-based benchmark suite of structural and property graph workloads comparing seven graph storage systems: Neo4j (v2.3.3), ArangoDB (v2.8), JanusGraph (v1.0), OrientDB (v2.2), PostgreSQL (v9.6, via SQLG), NebulaGraph (v3.8), and AsterDB.
 % Neo4j version: the TinkerPop experiments run 2.3.3 embedded (gremlin-neo4j-tp3);
 % LDBC runs 5.26.0; the native CRUD columns now use the 2.3.3 Core API (see neo4j_version_mismatch.md).
-The artifact's TinkerPop provider runs Neo4j 2.3.3 embedded in the Gremlin Console process, the only version for which the provider exists; for the LDBC queries (\autoref{sec:eval:property-ldbc}), we use a current release, Neo4j 5.26.0, run as a server and accessed through Cypher over Bolt.
+The artifact's TinkerPop provider runs Neo4j 2.3.3 embedded in the Gremlin Console process, the only version for which the provider exists; for the LDBC queries (\autoref{sec:eval:property-ldbc}), we use a recent long-term-support release, Neo4j 5.26.0, run as a server and accessed through Cypher over Bolt.
 The AsterDB artifact uses Apache TinkerPop's Gremlin traversal language~\cite{apachetinkerpop} as a uniform query interface: each graph database implements a TinkerPop \emph{provider} that translates Gremlin traversals into its native storage operations.
 The uniform interface comes at a cost that the artifact does not take into account and that we quantify in \autoref{sec:eval:microbenchmarks}. The TinkerPop query layer and the harness configuration together dominate the reported property mutation latencies.
 \project{} bypasses this layer entirely, running all benchmarks through its native C++ API.

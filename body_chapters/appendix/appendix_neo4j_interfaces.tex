@@ -1,0 +1,51 @@
+\chapter{Neo4j Interface Comparison}
+\label{app:neo4j-interfaces}
+% Data: NEO4J_233_CRUD_DECOMP_2026-12-19.md (crud-warm, crud-batched, crud-cypher
+% runs on dbtrento/gremlin-neo4j-tp3-ldbc-warm, Neo4j 2.3.3 embedded). Batched Cypher edge
+% rows: start_list_bench_neo4j233_ldbc_20261219.log (START with list param, propsSet=1000 verified).
+
+Neo4j offers more than one way to run the same operation.
+An application in the same JVM can call the Java Core API directly, issue Cypher queries through the embedded query engine, or go through a TinkerPop provider, which translates Gremlin traversals into Core API calls.
+Cypher and TinkerPop each add work on top of what the storage engine must perform: Cypher parses and plans each query, and TinkerPop builds and interprets a traversal.
+\autoref{tab:crud-overhead} measures Neo4j's property mutations through TinkerPop and through the Core API, which the TinkerPop provider itself calls.
+We now investigate how much the choice of interface matters.
+
+We run the six property mutations of \autoref{tab:crud-overhead} through all three interfaces, on Neo4j 2.3.3 embedded in a single JVM and on the same LDBC dataset, after 200 warm-up operations; we use Neo4j 2.3.3 so that all three interfaces run on the same engine as the TinkerPop measurements.
+Each interface runs in two modes.
+In single-commit mode, every operation commits on its own.
+Neo4j forces its transaction log to disk on every commit, which costs about 1{,}200\,$\mu$s, so this mode mostly measures the commit.
+In batched mode, 1{,}000 operations share one commit, and we report the mean cost per operation over 10 batches.
+Batching spreads one commit over 1{,}000 operations, so the per-operation cost shows what each interface adds above the engine.
+For Cypher, we batch vertex operations as one statement per batch using the \texttt{UNWIND} clause, which expands a list into a sequence of rows~\cite{neo4j23unwind}: the statement receives a list of 1{,}000 vertex IDs as a parameter, \texttt{UNWIND} turns the list into 1{,}000 rows, and the rest of the statement updates the vertex in each row.
+For edges, Neo4j 2.3.3's planner executed a \texttt{MATCH} on a relationship ID as a scan of the whole graph in our runs, taking about 275\,ms per lookup, so we use the legacy \texttt{START} clause, which looks up relationships directly by ID~\cite{neo4j19start}.
+Neo4j 2.3.3 still accepts this form, although its manual documents \texttt{START} only for legacy-index lookups~\cite{neo4j23start}.
+One \texttt{START} statement per batch receives the 1{,}000 relationship IDs as a list parameter and updates each relationship.
+
+\autoref{tab:neo4j-interfaces} shows the results.
+In single-commit mode, all three interfaces cost 1.4--1.9\,ms per operation, because the commit dominates.
+With commits batched, a mutation costs 7--11\,$\mu$s through the Core API, 8--12\,$\mu$s through Cypher, and 6--23\,$\mu$s through TinkerPop.
+TinkerPop adds the most on vertex properties and almost nothing on edge properties.
+\project{} takes 7--13\,$\mu$s per mutation with one transaction per operation, so the comparison in \autoref{tab:crud-overhead} holds whichever interface Neo4j uses.
+
+\begin{table}[h]
+  \centering
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l rrr rrr r@{}}
+    \toprule
+    & \multicolumn{3}{c}{Single commit} & \multicolumn{3}{c}{Batched} & \\
+    \cmidrule(lr){2-4} \cmidrule(lr){5-7}
+    Operation & TP & Core & Cypher & TP & Core & Cypher & FG \\
+    \midrule
+    Update vprop & 1{,}940 & 1{,}540 & 1{,}840 & 14.6 &  7.8 & 11.5 & 11 \\
+    Insert vprop & 1{,}920 & 1{,}760 & 1{,}800 & 22.8 & 10.7 & 12.3 &  8 \\
+    Delete vprop & 1{,}650 & 1{,}720 & 1{,}820 & 12.2 &  9.0 & 10.1 &  7 \\
+    Update eprop & 1{,}650 & 1{,}750 & 1{,}410 &  5.9 &  6.8 &  8.1 & 13 \\
+    Insert eprop & 1{,}690 & 1{,}760 & 1{,}710 &  6.2 &  6.9 &  8.5 & 10 \\
+    Delete eprop & 1{,}680 & 1{,}730 & 1{,}810 &  7.8 &  7.3 &  9.4 &  9 \\
+    \bottomrule
+  \end{tabular*}
+  \caption[Neo4j 2.3.3 property mutations by interface]{Neo4j 2.3.3 property mutation cost per operation ($\mu$s) by interface, warm JVM, LDBC.
+    TP = TinkerPop; Core = Java Core API; Cypher = embedded Cypher.
+    FG = \project{} Adjacency~List, one transaction per operation (from \autoref{tab:crud-overhead}).}
+  \label{tab:neo4j-interfaces}
+\end{table}

@@ -93,7 +93,7 @@ A direct-SQL decomposition analogous to \autoref{tab:crud-overhead} would isolat
 \project{} takes 7--13\,$\mu$s per property mutation (\autoref{tab:crud-overhead}).
 With commits batched, a property mutation in Neo4j through its Java Core API takes 7--11\,$\mu$s.
 Through batched AQL, ArangoDB takes 19--23\,$\mu$s on vertex properties and 142--146\,$\mu$s on edge properties, $2$--$3\times$ and $11$--$16\times$ the cost of \project{}.
-These comparisons are conservative for \project{}, because each \project{} mutation runs in its own \wt{} transaction.
+Each \project{} mutation runs in its own \wt{} transaction, while the batched baselines commit once per 1{,}000 operations.
 
 Through the AsterDB artifact's TinkerPop path (\autoref{fig:property-crud}), however, the gaps grow to three to four orders of magnitude: on LDBC, \project{} completes a vertex property update in ${\sim}$10\,$\mu$s, compared to 47\,ms for Neo4j, 24\,ms for ArangoDB, and 106\,ms for JanusGraph.
 Most of this difference comes from the TinkerPop path and the harness, not from the baselines' storage engines.
@@ -118,6 +118,7 @@ Each operation runs in two modes: single-shot (one operation per commit) and bat
 On Neo4j, measuring the same mutation on the warm native path drops vertex property update latency from 46.68\,ms to 1.54\,ms, a $30\times$ reduction that accounts for 97\% of the total gap.
 The same TinkerPop traversal in a warm JVM takes 1.94\,ms, so this reduction comes from the cold-start harness, not from TinkerPop.
 Batching further amortizes the commit, which forces Neo4j's transaction log to disk, reducing per-operation cost to 0.008\,ms; \project{} reaches 0.011\,ms.
+Through Neo4j's embedded Cypher interface with the same batching, a mutation takes 8--12\,$\mu$s (\autoref{app:neo4j-interfaces}).
 Across both systems, the TinkerPop path and its cold-start costs together account for 92--97\% of the gap on insert and update operations.
 Neo4j's deletes show a smaller share (54--76\%), because its TinkerPop delete path already runs faster (3.7--7.2\,ms), leaving the commit to dominate the remainder; ArangoDB's deletes retain a high share (77--90\%).
 With batched commits, Neo4j's storage engine takes 7--11\,$\mu$s per property mutation, comparable to \project{} and far from the $4{,}000\times$ gap that the artifact's TinkerPop path reports.

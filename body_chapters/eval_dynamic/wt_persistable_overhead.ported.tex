@@ -62,7 +62,7 @@ The costs that dominate the ingest path are intrinsic to \wt{}'s B-tree access p
 \end{table}
 
 \paragraph{Tree operations.}
-B-tree traveral accounts for over half (55\%) of the insertion time. B-tree descent and in-memory skip-list insertion account for 39\% of single-writer CPU time, and byte-string key comparison during descent adds another 16\%.
+B-tree traversal accounts for over half (55\%) of the insertion time. B-tree descent and in-memory skip-list insertion account for 39\% of single-writer CPU time, and byte-string key comparison during descent adds another 16\%.
 Any storage engine that maintains a sorted B-tree over variable-length keys will pay a comparable cost for descent and comparison; this is not specific to \wt{}'s persistence design.
 Key \emph{serialization}, the packing step that produces the byte-comparable encoding, accounts for only 1.3\%.
 The format conversion itself is cheap; searching with the result is not.
