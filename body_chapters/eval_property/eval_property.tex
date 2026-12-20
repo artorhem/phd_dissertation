@@ -14,7 +14,7 @@ We also measure Neo4j and ArangoDB through their native interfaces, without this
 We evaluate \project{}'s property graph capabilities in three experiments of increasing scope.
 First, we measure individual structural and property operations in isolation~(\autoref{sec:eval:microbenchmarks}).
 Second, we benchmark 14 composite queries that combine structural traversal with property access, derived from the LDBC Social Network Benchmark (SNB)~\cite{erling2015ldbc} at scale factor~30~(\autoref{sec:eval:property-ldbc}).
-The dataset contains ${\sim}89$\,M vertices and ${\sim}542$\,M edges across 4~entity types and 7~relation types (schema in \autoref{fig:ldbc-snb-schema}).
+The dataset contains ${\sim}89$\,M vertices and ${\sim}541$\,M edges across 11~vertex types and 20~edge types (schema in \autoref{fig:ldbc-snb-schema}).
 Third, we run iterative algorithms on the full cit-Patents graph and compare \project{} to graph database baselines~(\autoref{sec:eval:property-graphalytics}).
 
 \input{body_chapters/eval_property/eval_microbenchmarks.tex}
@@ -24,7 +24,7 @@ Third, we run iterative algorithms on the full cit-Patents graph and compare \pr
 \label{sec:eval:property-ldbc}
 
 The microbenchmarks above isolate individual primitives; we now examine how those primitives compose under realistic query workloads.
-We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to KùzuDB (v0.11.3)~\cite{feng2023kuzu} (Cypher, embedded columnar), Neo4j (Cypher), ArangoDB (AQL), and NeuG (v0.1.0)~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
+We compare four \project{} configurations (Adjacency List and EdgeKey, each with embedded and columnar property storage; \autoref{arch:prop-embedded}, \autoref{arch:prop-columnar}) to KùzuDB (v0.11.3)~\cite{feng2023kuzu} (Cypher, embedded columnar), Neo4j (v5.26.0, Cypher over Bolt), ArangoDB (AQL), and NeuG (v0.1.0)~\cite{NeuG2025Alibaba} (Cypher, embedded mmap-based CSR).
 We exclude AsterDB from this comparison: although its RocksDB backend persists structural data, its Gremlin bridge keeps vertex properties in an in-memory map that is never populated from storage, so property reads return null and property writes never reach storage; additionally, all edges are stored under a single default label, preventing label-filtered traversals.
 
 % We run 10~queries derived from the LDBC SNB specification, organized into four categories (\autoref{tab:ldbc-queries}).

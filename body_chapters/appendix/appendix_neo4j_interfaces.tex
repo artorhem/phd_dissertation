@@ -10,7 +10,7 @@ Cypher and TinkerPop each add work on top of what the storage engine must perfor
 \autoref{tab:crud-overhead} measures Neo4j's property mutations through TinkerPop and through the Core API, which the TinkerPop provider itself calls.
 We now investigate how much the choice of interface matters.
 
-We run the six property mutations of \autoref{tab:crud-overhead} through all three interfaces, on Neo4j 2.3.3 embedded in a single JVM and on the same LDBC dataset, after 200 warm-up operations; we use Neo4j 2.3.3 so that all three interfaces run on the same engine as the TinkerPop measurements.
+We run the six property mutations of \autoref{tab:crud-overhead} through all three interfaces, on Neo4j 2.3.3 embedded in a single JVM and on the artifact's LDBC graph, after 200 warm-up operations; we use Neo4j 2.3.3 so that all three interfaces run on the same engine as the TinkerPop measurements.
 Each interface runs in two modes.
 In single-commit mode, every operation commits on its own.
 Neo4j forces its transaction log to disk on every commit, which costs about 1{,}200\,$\mu$s, so this mode mostly measures the commit.
