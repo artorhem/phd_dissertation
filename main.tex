@@ -197,12 +197,15 @@
 Graph databases such as Neo4j can store and query property graphs but perform poorly on whole-graph analytics.
 A graph analytics engine such as Ligra delivers strong analytical performance but requires a costly data-loading step and lacks transactional guarantees.
 Users must choose between persistent, transactional graph storage and fast analytics, but cannot have both.
+
 We present \project{}, a graph database built on top of \wt{}, a transactional key-value store used in production.
 \project{} inherits \wt{}'s crash recovery and transactional properties without the engineering cost of building them anew.
 \project{} supports both analytical and transactional property graph workloads.
 Across 14 queries from the Linked Data Benchmark Council's Social Network Benchmark (LDBC SNB), \project{} is the fastest system on the five point-lookup and aggregate queries ($6$--$15\times$ faster than Neo4j) and on two of the three multi-hop queries; on the third, NeuG is $3\times$ faster, and on the two Business Intelligence (BI) queries, KùzuDB's vectorized scans are $16$--$26\times$ faster.
 \project{} insertion throughput scales near-linearly to 72 threads, sustaining up to 1.69\,M edges/sec ($3.4\times$ LiveGraph), and post-ingestion graph analytics performance remains competitive with purpose-built dynamic graph systems across all kernels and scales.
 On structural, static graph analytics, \project{} is competitive with in-memory graph analytics engines and outperforms out-of-core engines, while providing transactional semantics that specialized in-memory dynamic graph containers lack.
+
+\project{} bridges the gap between graph databases and graph analytics engines, offering the best of both worlds: the persistence and transactional guarantees of a graph database, with analytics performance competitive with purpose-built engines.
 \end{abstract}
 
 \include{admin_chapters/lay_summary/lay_summary}
