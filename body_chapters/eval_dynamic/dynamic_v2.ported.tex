@@ -242,9 +242,10 @@ The competing systems incur no comparable cost, because they require no reconcil
 \begin{figure}[!t]
   \centering
   \includegraphics[width=\columnwidth]{fig/dynamic/end_to_end.pdf}
-  \caption{End-to-end time: ingest, cold open, and the sum of the BFS, PageRank, and WCC kernel times.
+  \caption{End-to-end time: ingest (solid), cold open (diagonal hatching), and the sum of the BFS, PageRank, and WCC kernel times (cross-hatching).
   Each panel has its own linear y-axis.
-  GraphOne's first-run warm-up was not measured; EdgeKey's BFS timed out at scale 26 (t/o).}
+  Analytics is too small to see for three systems: Teseo's bars are short overall, and analytics takes under 2\% of LiveGraph's total and under 1\% of \project{} Adjacency~List's.
+  GraphOne has no cold-open segment; EdgeKey's BFS timed out at scale 26 (t/o).}
   \label{fig:end-to-end}
 \end{figure}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

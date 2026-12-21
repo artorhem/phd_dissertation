@@ -126,9 +126,10 @@ This reduces cache pressure and \ac{WAL} volume, particularly for high-degree ve
 Concurrent insertions to high-degree vertices, however, contend because they modify the same blob: each \code{WT\_MODIFY} targets the same key, and under snapshot isolation only one such modification can commit.
 This motivates the EdgeKey representation (\autoref{arch:edgekey}), where each edge is an independent key-value pair.
 
-Edge deletion in the adjacency list is more expensive than insertion.
-Deleting an edge requires locating the neighbor ID within the blob (a linear scan over the packed array), removing it, shifting the remaining entries, and updating the degree prefix.
-Unlike insertion, deletion cannot use \code{WT\_MODIFY}'s append optimization and requires a full read-modify-write cycle.
+Edge deletion in the adjacency list is more expensive than insertion, because insertions append, so the neighbor IDs in the blob are unsorted.
+Deleting an edge therefore requires reading the blob and scanning it linearly to locate the neighbor ID.
+We then remove the entry, shift the remaining entries, update the degree prefix, and write back the full value.
+\code{WT\_MODIFY} could instead overwrite the deleted entry with a tombstone and defer the rewrite, but because the deletion has already read the blob, writing back the full value is simpler; we have not implemented or evaluated the tombstone approach.
 
 This format constrains property storage, as \autoref{arch:prop-embedded} describes.
 

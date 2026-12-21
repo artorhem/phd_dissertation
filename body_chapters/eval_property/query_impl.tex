@@ -3,12 +3,18 @@
 \label{sec:eval:query-impl}
 
 \project{} exposes a C++ cursor API but provides no query engine or declarative query language.
-In practice, graph queries are rarely written ad hoc; they are embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
+Declarative query languages were designed for people composing queries interactively: SEQUEL targeted ``both the professional programmer and the more infrequent data base user''~\cite{chamberlin1974sequel}.
+Today, most queries come from programs.
+\ac{OLTP} applications often run a fixed set of transaction classes known in advance~\cite{stonebraker2007end}, and graph queries are typically embedded in application logic and invoked programmatically~\cite{10.1145/3357766.3359541,cheung2013optimizing}.
+Of over 200 million queries to Wikidata's public SPARQL endpoint, 99.69\% were robotic: programs issued them without close human supervision, and they were relatively uniform~\cite{bielefeldt2018wikidata}.
+When an application fixes its queries in advance, an \ac{LLM} can generate code specialized to those queries against a storage API, a customization historically left to the query optimizer; recent systems use \acp{LLM} to generate entire workload-specific query engines~\cite{wehrstein2026bespoke,lao2026gendb}.
+
+We take this approach for the LDBC SNB workload.
 Neo4j, ArangoDB, and NeuG accept LDBC SNB queries written in Cypher or AQL; their query engines parse the declarative text, optimize join order and access paths, and execute the resulting plan.
-Comparing \project{} to these systems requires hand-written C++ implementations of each benchmark query: imperative code that performs the same traversals, filters, and aggregations that a query engine would derive from the declarative specification.
+Comparing \project{} to these systems therefore requires C++ implementations of each benchmark query: imperative code that performs the same traversals, filters, and aggregations that a query engine would derive from the declarative specification.
 
 We used Claude (Anthropic) Opus 4.6 \cite{anthropic2026claudecodedocs} to generate these implementations in a three-stage pipeline: schema interface generation, query logic synthesis, and cross-system verification.
-Before the first stage we provided the \ac{LLM} with the LDBC SNB Interactive v1 query specifications and the \project{} source code (header files defining the \code{GraphBase} API, cursor classes, and property schema namespaces) as context, so every stage below had the full query workload available.
+Before the first stage we provided Claude with the LDBC SNB Interactive v1 query specifications and the \project{} source code (header files defining the \code{GraphBase} API, cursor classes, and property schema namespaces) as context, so every stage below had the full query workload available.
 \PM{search and put context in appendix.}
 
 \paragraph{Schema interface generation.}
@@ -16,11 +22,11 @@ The first stage produced the mapping between the LDBC SNB data model and \projec
 This mapping has three parts: vertex type encoding, property schemas, and edge-type routing.
 
 LDBC SNB defines 11 concrete vertex types (Person, Post, Comment, Forum, Tag, TagClass, City, Country, Continent, Company, University) and 20 edge types.
-\project{} encodes vertex type in the top 8~bits of a 64-bit vertex ID (\autoref{arch:label-encoding}); the LLM assigned each LDBC type a \code{VertexType} enum value (\code{VT\_PERSON}=0 through \code{VT\_UNIVERSITY}=10) and generated the bulk loader that remaps LDBC's arbitrary large integer IDs to compact typed IDs via per-type hash maps.
+\project{} encodes vertex type in the top 8~bits of a 64-bit vertex ID (\autoref{arch:label-encoding}); Claude assigned each LDBC type a \code{VertexType} enum value (\code{VT\_PERSON}=0 through \code{VT\_UNIVERSITY}=10) and generated the bulk loader that remaps LDBC's arbitrary large integer IDs to compact typed IDs via per-type hash maps.
 The Place and Organisation hierarchies (City/Country/Continent and Company/University) each receive distinct enum values rather than a shared one.
 In the LDBC SNB schema, \textsc{studyAt} targets only University and \textsc{workAt} targets only Company; collapsing both into a single Organisation type would produce ambiguous \code{(src\_type, dst\_type)} pairs (both Person$\to$Organisation), preventing edge-type inference from endpoint labels alone (\autoref{arch:label-encoding}).
 
-For each vertex type, the LLM generated a property schema namespace, a C++ struct defining the binary layout of the property blob with fixed byte offsets and typed accessor functions (e.g., \code{SNBPersonSchema}: 153~bytes covering \code{creationDate}, \code{birthday}, \code{gender}, \code{firstName}, \code{lastName}, \code{browserUsed}, \code{locationIP}, \code{country\_id}, and \code{city\_id}).
+For each vertex type, Claude generated a property schema namespace, a C++ struct defining the binary layout of the property blob with fixed byte offsets and typed accessor functions (e.g., \code{SNBPersonSchema}: 153~bytes covering \code{creationDate}, \code{birthday}, \code{gender}, \code{firstName}, \code{lastName}, \code{browserUsed}, \code{locationIP}, \code{country\_id}, and \code{city\_id}).
 It also designed the \wt{} column-group assignments for columnar mode: each vertex type's properties are partitioned into column groups that separate fixed-size, scan-friendly columns from variable-length ones.
 The column-group assignments are therefore workload-informed: the groups reflect which properties the benchmark queries read together, as a physical design chosen by a database administrator would be.
 For example, Person properties split into four groups: \emph{temporal} (\code{creationDate}, \code{birthday}; 16~bytes per row), \emph{name} (\code{firstName}, \code{lastName}, \code{gender}), \emph{contact} (\code{browserUsed}, \code{locationIP}), and \emph{location} (\code{country\_id}, \code{city\_id}).
@@ -31,11 +37,11 @@ Edge property schemas follow a similar pattern.
 Five of the 20 edge types carry properties: \textsc{knows}, \textsc{likes}, and \textsc{hasMember} each store a \code{creationDate} (8~bytes); \textsc{studyAt} stores \code{classYear} (4~bytes); \textsc{workAt} stores \code{workFrom} (4~bytes).
 The remaining 15 edge types are structural-only and use a 1-byte sentinel value.
 Edge types are disambiguated by endpoint vertex types: \textsc{knows} connects \code{VT\_PERSON}$\to$\code{VT\_PERSON}, \textsc{likes} connects \code{VT\_PERSON}$\to$\code{VT\_POST} or \code{VT\_COMMENT}, and so on.
-The LLM generated the routing functions: \code{get\_edge\_properties} calls access the appropriate property tables by first extracting the \code{(src\_type, dst\_type)} pair from the given vertex IDs.
+Claude generated the routing functions: \code{get\_edge\_properties} calls access the appropriate property tables by first extracting the \code{(src\_type, dst\_type)} pair from the given vertex IDs.
 
 \paragraph{Query logic synthesis.}
 The second stage translated each LDBC query specification into a C++ function using on \project{}'s cursor API.
-For each query, we provided the LLM with the specification's input parameters, output schema, sort order, and limit, along with the schema interfaces from the first stage.
+For each query, we provided Claude with the specification's input parameters, output schema, sort order, and limit, along with the schema interfaces from the first stage.
 It produced imperative traversal code: topology cursors (\code{get\_out\_nodes\_id}, \code{get\_in\_nodes\_id}) for structural hops, property cursors (\code{NodePropCursor}, \code{EdgePropCursor}) for attribute access, and standard-library containers for intermediate results.
 Point queries (R1, X1) reduce to a single \code{get\_node\_properties} call and schema deserialization.
 Multi-hop queries (IC-3, IC-9-1hop) expand to nested loops over neighbor lists with property-predicate filters.
@@ -50,9 +56,9 @@ Validation runs across all four \project{} storage configurations (Adjacency~Lis
 All 18 query functions must produce identical results across all four configurations before we conduct any benchmark runs.
 
 The verification process also served as a conformance check against the LDBC specification.
-When the LLM's initial implementation of a query diverged from the spec, the cross-system comparison exposed the error: for instance, the first IC-3 implementation counted common friends between a person and each friend-of-friend candidate, when the specification requires counting each candidate's messages located in two given countries during a date window.
+When Claude's initial implementation of a query diverged from the spec, the cross-system comparison exposed the error: for instance, the first IC-3 implementation counted common friends between a person and each friend-of-friend candidate, when the specification requires counting each candidate's messages located in two given countries during a date window.
 Similarly, the initial IC-5 counted friends per forum rather than posts per forum by friends-of-friends who joined after a cutoff date.
-In both cases, the field-by-field comparison to Neo4j's Cypher output flagged the semantic mismatch, and the LLM regenerated the query logic from the specification.
+In both cases, the field-by-field comparison to Neo4j's Cypher output flagged the semantic mismatch, and Claude regenerated the query logic from the specification.
 The NeuG Cypher queries were updated in lockstep to maintain identical semantics across all three systems.
 
 The final conformant set covers 14 queries from the LDBC SNB Interactive v1 specification: 4 short reads (SR-1, SR-3, SR-5, SR-7), 7 complex reads (IC-2, IC-3, IC-5, IC-7, IC-8, IC-9, IC-13), and 3 insert operations (INS-1, INS-6, INS-8).
